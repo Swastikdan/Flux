@@ -1,7 +1,7 @@
 import { desktopGap, desktopGutter, metrics } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
-import { fetchOnlineTrending, searchOnline } from '@/online'
 import { queryKeys } from '@/query'
+import { useCatalogSearch } from '@/use-catalog-search'
 import { useQuery } from '@tanstack/react-query'
 import {
   Keyboard,
@@ -19,7 +19,7 @@ import {
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import searchIcon from '@/assets/icons/search.svg'
-import { SecondaryButton } from '@/components/Buttons'
+import { ActionBar, SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
 import {
@@ -244,64 +244,23 @@ export function SearchScreen() {
   const { progress, progressFor, isEpisodeWatched } = usePlaybackProgress()
   const serverEnabled = preferences.source !== 'device'
   const [query, setQuery] = useState('')
-  const [debouncedQuery, setDebouncedQuery] = useState('')
-  const [serverEpisodes, setServerEpisodes] = useState<Array<{ title: Title; episode: Episode }>>(
-    [],
-  )
   const [contextTarget, setContextTarget] = useState<TitleContextTarget | null>(null)
   const inputRef = useRef<TextInputRef>(null)
 
-  useEffect(() => {
-    const trimmed = query.trim()
-    if (!trimmed) {
-      setDebouncedQuery('')
-      return
-    }
-    const timer = setTimeout(() => setDebouncedQuery(trimmed), 280)
-    return () => clearTimeout(timer)
-  }, [query])
-
-  useEffect(() => {
-    if (!active) return
-    const trimmed = debouncedQuery
-    if (!serverEnabled || !serverSession || !trimmed) {
-      setServerEpisodes([])
-      return
-    }
-    let live = true
-    void searchServer(serverSession, trimmed)
-      .then((value) => {
-        if (live) setServerEpisodes(value.episodes)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [active, debouncedQuery, serverSession, serverEnabled])
-
   const discover = active && online && preferences.metadataEnabled
   const term = query.trim()
-  const catalog = useQuery({
-    queryKey: term
-      ? [
-          ...queryKeys.onlineSearch(debouncedQuery, 'all', preferences.metadataLanguage),
-          preferences.familyLevel,
-          preferences.familyRegion,
-        ]
-      : queryKeys.onlineTrending(
-          preferences.metadataLanguage,
-          preferences.familyLevel,
-          preferences.familyRegion,
-        ),
-    queryFn: ({ signal }) =>
-      term
-        ? searchOnline(debouncedQuery, undefined, signal, preferences.familyLevel)
-        : fetchOnlineTrending(false, preferences.familyLevel),
-    enabled: discover && term === debouncedQuery,
+  const { catalog, debounced, settled } = useCatalogSearch(query, discover, preferences.familyLevel)
+  const serverSearch = useQuery({
+    queryKey: queryKeys.serverSearch(serverSession, debounced),
+    queryFn: async ({ signal }) => (await searchServer(serverSession!, debounced, signal)).episodes,
+    enabled: Boolean(active && serverEnabled && serverSession && settled && term),
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
     retry: false,
   })
+  const serverEpisodes = settled ? serverSearch.data : undefined
   const suggestions = useMemo(() => {
-    if (!discover || term !== debouncedQuery) return []
+    if (!discover || !settled) return []
     const seen = new Set(allTitles.filter((t) => t.tmdbId).map((t) => t.kind + ':' + t.tmdbId))
     return (catalog.data ?? []).filter((title) => {
       const key = title.kind + ':' + title.tmdbId
@@ -309,7 +268,7 @@ export function SearchScreen() {
       seen.add(key)
       return true
     })
-  }, [discover, term, debouncedQuery, allTitles, catalog.data, isHidden, isFamilyAllowed])
+  }, [discover, settled, allTitles, catalog.data, isHidden, isFamilyAllowed])
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return needle
@@ -325,7 +284,7 @@ export function SearchScreen() {
   }, [query, libraryTitles, isHidden, isFamilyAllowed])
   const episodeResults = useMemo(
     () =>
-      serverEnabled
+      serverEnabled && serverEpisodes
         ? serverEpisodes.filter(({ title }) => !isHidden(title.id) && isFamilyAllowed(title))
         : [],
     [serverEnabled, serverEpisodes, isHidden, isFamilyAllowed],
@@ -482,19 +441,12 @@ export function SearchScreen() {
 
   useEffect(() => () => searchSource.release(), [searchSource])
 
-  const updateQuery = (text: string) => {
-    if (text.trim() !== query.trim()) {
-      setServerEpisodes([])
-    }
-    setQuery(text)
-  }
-
   const searching = term.length > 0
   const onDockScroll = useDockScroll(
     'search',
     searching && !searchListItems.length ? 'empty' : 'query:' + term,
   )
-  const finding = discover && (term !== debouncedQuery || catalog.isFetching)
+  const finding = (discover && (!settled || catalog.isFetching)) || serverSearch.isFetching
   const goHome = () => showTab('home')
   const handleRefresh = useCallback(async () => {
     const tasks: Promise<unknown>[] = []
@@ -533,7 +485,7 @@ export function SearchScreen() {
         <SearchField
           inputRef={inputRef}
           placeholder="Movies, shows and episodes"
-          onChange={updateQuery}
+          onChange={setQuery}
           clearable={query.length > 0}
         />
       </View>
@@ -642,10 +594,12 @@ export function SearchScreen() {
                   </View>
                   {visible.length > 21 ? (
                     <View layout={{ paddingHorizontal: gutter }}>
-                      <SecondaryButton
-                        label="Browse all in Libraries"
-                        onPress={() => showTab('libraries')}
-                      />
+                      <ActionBar>
+                        <SecondaryButton
+                          label="Browse all in Libraries"
+                          onPress={() => showTab('libraries')}
+                        />
+                      </ActionBar>
                     </View>
                   ) : null}
                 </View>

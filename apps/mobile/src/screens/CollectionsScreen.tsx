@@ -1,4 +1,4 @@
-import { pageGutter } from '@/desktop'
+import { desktop, pageGutter } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import { tmdbCollections } from '@/local-library'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
@@ -109,7 +109,7 @@ export function CollectionsScreen() {
           <ScrollView
             layout={{ flex: 1 }}
             contentInsetAdjustmentBehavior="never"
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator={desktop}
           >
             <ScrollViewContent
               layout={{

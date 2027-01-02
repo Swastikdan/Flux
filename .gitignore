@@ -63,6 +63,9 @@ HANDOFF*.md
 apps/mobile/PERFORMANCE_PLAN.md
 NITRO_FLUX_REPORT.md
 
+# Local todo notes and reports
+todo/
+
 # Local builds and data left by retired apps
 /.retired-flux/
 .wrangler/

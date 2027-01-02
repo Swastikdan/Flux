@@ -38,7 +38,7 @@ export function LibrariesStep({
               <FolderPlus size={15} />
               Add another library
             </Button>
-            <Button onPress={onContinue}>Continue</Button>
+            <Button onPress={onContinue}>Review setup</Button>
           </>
         )
       }
@@ -47,9 +47,14 @@ export function LibrariesStep({
         {libraries.isPending ? (
           <p role="status">Loading libraries…</p>
         ) : libraries.isError ? (
-          <Button variant="secondary" onPress={() => void libraries.refetch()}>
-            Retry loading libraries
-          </Button>
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-danger-soft-foreground">
+              Could not load libraries.
+            </p>
+            <Button variant="secondary" onPress={() => void libraries.refetch()}>
+              Retry loading libraries
+            </Button>
+          </div>
         ) : (
           <>
             {saved.length > 0 && (

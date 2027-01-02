@@ -31,32 +31,8 @@ case "${1:-}" in
     mkdir -p dist/release-mac
     cp dist/player-mac/Flux-*-mac-arm64.dmg dist/release-mac/
     ;;
-  ios)
-    mkdir -p dist/release-mac
-    ipa="$PWD/dist/release-mac/Flux-iOS-${FLUX_RELEASE_VERSION}-unsigned.ipa"
-    derived="$(mktemp -d)"
-    cd apps/mobile
-    bun install --frozen-lockfile
-    xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI \
-      -configuration Release -destination 'generic/platform=iOS' \
-      -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO \
-      MARKETING_VERSION="$FLUX_RELEASE_VERSION" CURRENT_PROJECT_VERSION="$FLUX_BUILD_NUMBER" build
-    mkdir -p .build/Payload
-    cd .build
-    ditto "$derived/Build/Products/Release-iphoneos/NitroUI.app" Payload/NitroUI.app
-    test -s Payload/NitroUI.app/NitroUI
-    plutil -lint Payload/NitroUI.app/Info.plist
-    ditto -c -k --keepParent Payload "$ipa"
-    unzip -tq "$ipa"
-    ;;
-  ios-check)
-    cd apps/mobile
-    bun install --frozen-lockfile
-    xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Debug \
-      -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-    ;;
   *)
-    echo 'Expected test, package, app, ios or ios-check' >&2
+    echo 'Expected test, package or app' >&2
     exit 2
     ;;
 esac

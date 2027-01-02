@@ -2,7 +2,6 @@ import { SidebarWidth, useViewSize } from '@/responsive'
 import {
   AnimationCurve,
   Keyboard,
-  TapGestureRecognizer,
   View,
   useRootContext,
   useSafeAreaInsets,
@@ -38,7 +37,7 @@ import { palettes, useColors } from '@/theme'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { directPlayerParams } from '@/direct-video'
+import { usePendingVideo } from '@/play-title'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
 import {
   OTA_RELOADING_KEY,
@@ -47,11 +46,7 @@ import {
   RESUME_ROUTE_KEY,
   RESUME_TAB_KEY,
 } from '@/resume-state'
-import { useApp } from '@/state'
-import { HomeScreen } from '@/screens/HomeScreen'
-import { LibrariesScreen } from '@/screens/LibrariesScreen'
-import { SearchScreen } from '@/screens/SearchScreen'
-import { SettingsScreen } from '@/screens/SettingsScreen'
+import { TabPage } from '@/screens/TabPage'
 
 type Tab = AppTab
 
@@ -87,24 +82,6 @@ const BottomTabDock = memo(function BottomTabDock({
   const dockColors = colors === palettes.light
     ? { surface: colors.surface, pill: colors.brand, ink: colors.onBrand, muted: colors.muted }
     : darkDock
-  // Keep targets mounted through pill animations. A native tap doesn't reject a
-  // release just because the receiving view moved during a transition.
-  const tabGestures = useMemo(
-    () =>
-      tabs.map(({ key }) => {
-        const tap = new TapGestureRecognizer()
-        tap.onTap = () => onSelect(key)
-        return [tap]
-      }),
-    [onSelect],
-  )
-  useEffect(
-    () => () => {
-      for (const group of tabGestures) for (const tap of group) tap.dispose()
-    },
-    [tabGestures],
-  )
-
   const dockRef = useRef<ViewRef>(null)
   const motionAllowed = useContext(MotionAllowed)
   const controller = useRootContext()
@@ -237,12 +214,15 @@ const BottomTabDock = memo(function BottomTabDock({
           }}
           style={{ background: dockColors.pill, cornerRadius: 999, opacity: 0 }}
         />
-        {tabs.map((entry, index) => {
+        {tabs.map((entry) => {
           const active = activeTab === entry.key
           return (
-            <View
+            <Pressable
               key={entry.key}
-              gestureRecognizers={tabGestures[index]}
+              onPress={() => onSelect(entry.key)}
+              enforceMinSize={false}
+              pressScale={0.94}
+              pressOpacity={0.65}
               layout={{
                 height: tabBarHeight,
                 width: 0,
@@ -271,7 +251,7 @@ const BottomTabDock = memo(function BottomTabDock({
                   </Text>
                 </View>
               ) : null}
-            </View>
+            </Pressable>
           )
         })}
       </View>
@@ -279,22 +259,10 @@ const BottomTabDock = memo(function BottomTabDock({
   )
 })
 
-const TabPage = memo(function TabPage({ tab }: { tab: Tab }) {
-  if (tab === 'home') return <HomeScreen />
-  if (tab === 'libraries') return <LibrariesScreen />
-  if (tab === 'search') return <SearchScreen />
-  return <SettingsScreen />
-})
-
 /** The four primary tabs with expanding active icon+label pill transitions. */
 export function TabsScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const { pendingVideoUrl, clearPendingVideoUrl } = useApp()
-  useEffect(() => {
-    if (!pendingVideoUrl) return
-    clearPendingVideoUrl()
-    navigation.push('Player', directPlayerParams(pendingVideoUrl))
-  }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
+  usePendingVideo()
   const [resumeState] = useState(() => {
     if (Platform.OS !== 'android') return { tab: 'home' as Tab, route: null }
     const reloading = FluxStorage.read(OTA_RELOADING_KEY) === '1'

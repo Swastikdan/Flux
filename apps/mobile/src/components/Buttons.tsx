@@ -37,6 +37,17 @@ export function ButtonGroup({ children }: { children: ReactNode }) {
   )
 }
 
+/**
+ * The actions that finish a form, dialog or card, main action first. Phones stack them full width.
+ * Desktop lines them up on the right, with the main action last.
+ */
+export function ActionBar({ children }: { children: ReactNode }) {
+  if (!desktop) return <>{children}</>
+  return (
+    <View layout={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>{children}</View>
+  )
+}
+
 export function Button({
   label,
   onPress,
@@ -112,10 +123,17 @@ export function PrimaryButton(props: Omit<ButtonProps, 'variant'>) {
 }
 
 export function SecondaryButton({
-  outlined = true,
+  outlined = !desktop,
   ...props
 }: Omit<ButtonProps, 'variant'> & { outlined?: boolean }) {
-  return <Button variant={outlined ? 'outline' : 'tonal'} size="compact" full={desktop} {...props} />
+  return (
+    <Button
+      variant={outlined ? 'outline' : 'tonal'}
+      size={desktop ? 'regular' : 'compact'}
+      full={desktop}
+      {...props}
+    />
+  )
 }
 
 export function BackButton({ onPress }: { onPress: () => void }) {

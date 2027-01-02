@@ -13,9 +13,9 @@ test("Nitro changes release the apps they are part of", () => {
     "apps/mobile/bun.lock",
   ])
     expect(selected([file])).toEqual(["macos", "mobile"]);
+  expect(selected(["apps/mobile/ios/NitroUI/AppDelegate.swift"])).toEqual([]);
   for (const file of [
     "apps/mobile/scripts/build-android-release.sh",
-    "apps/mobile/ios/NitroUI/AppDelegate.swift",
     "apps/mobile/android/app/build.gradle.kts",
   ])
     expect(selected([file])).toEqual(["mobile"]);
@@ -92,7 +92,6 @@ test("TV fixes preserve unrelated checks and packages, shared changes invalidate
     worker: true,
     mac_tests: true,
     android: true,
-    ios: true,
     windows: true,
     tv: false,
     linux: true,

@@ -252,9 +252,9 @@ export function TitleActions({
                   <span>Refresh metadata</span>
                 </Dropdown.Item>
                 {item.kind !== "series" && file?.fileId && (
-                  <Dropdown.Item id="download" textValue="Download original">
+                  <Dropdown.Item id="download" textValue="Download file">
                     <Download size={14} className="shrink-0 text-muted" />
-                    <span>Download original</span>
+                    <span>Download file</span>
                   </Dropdown.Item>
                 )}
                 {item.kind === "series" && onDownloadSeries && (

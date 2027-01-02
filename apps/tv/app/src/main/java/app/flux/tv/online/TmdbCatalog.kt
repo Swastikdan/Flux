@@ -64,7 +64,7 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
             .mapNotNull { it.await() }
         val rows = buildList {
             if (continueRow.isNotEmpty()) add(Row("Continue watching", continueRow, wide = true, icon = RowIcon.CONTINUE))
-            progress.watchlist().takeIf { it.isNotEmpty() }?.let { add(Row("My List", it.map(::listCard), false, RowIcon.NONE)) }
+            progress.watchlist().takeIf { it.isNotEmpty() }?.let { add(Row("My list", it.map(::listCard), false, RowIcon.NONE)) }
             sections.forEach { (title, items) -> if (items.isNotEmpty()) add(Row(title, items, false, RowIcon.NONE)) }
         }
         Home(sections.firstOrNull()?.second?.firstOrNull(), rows)
@@ -277,14 +277,14 @@ class TmdbCatalog(private val progress: OnlineProgress) : Catalog {
     private suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         synchronized(cache) { cache[path] }?.takeIf { now - it.first < CACHE_MS }?.let { return@withContext it.second }
-        if (BuildConfig.TMDB_TOKEN.isEmpty()) throw IllegalStateException("This build has no TMDB token.")
+        if (BuildConfig.TMDB_TOKEN.isEmpty()) throw IllegalStateException("The online catalog is not set up in this version of Flux.")
         val request = Request.Builder()
             .url("$BASE$path")
             .header("Authorization", "Bearer ${BuildConfig.TMDB_TOKEN}")
             .header("Accept", "application/json")
             .build()
         val json = Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("The online catalog is unavailable (HTTP ${response.code}).")
+            if (!response.isSuccessful) throw IllegalStateException("Could not load the online catalog (error ${response.code}).")
             JSONObject(response.body.string())
         }
         synchronized(cache) { cache[path] = now to json }

@@ -2,9 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { queryClient, queryKeys } from '@/query'
 import { inkLogo } from '@/logo-ink'
-import { fetchArtwork, imageLoader, isArtworkCached, LOGO_SIZE, posterUrl } from '@/remote-image'
+import { artworkQuery, imageLoader, isArtworkCached, LOGO_SIZE, posterUrl } from '@/remote-image'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
@@ -61,12 +60,8 @@ function RemoteArtwork({
 
   const enabled = Boolean(url)
   const { status } = useQuery({
-    queryKey: queryKeys.artwork(url),
-    queryFn: () => fetchArtwork(url),
+    ...artworkQuery(url),
     enabled,
-    staleTime: Infinity,
-    gcTime: 15 * 60_000,
-    initialData: () => queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url)),
   })
 
   const ready = enabled && (status === 'success' || initiallyCached)

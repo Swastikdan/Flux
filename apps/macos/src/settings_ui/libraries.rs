@@ -195,16 +195,19 @@ impl PlayerView {
         }
         let scan_line = if status.running {
             Some(format!(
-                "Scanning {} — {} files checked, {} new",
+                "Scanning {} — {} file{} checked, {} new",
                 status.library.clone().unwrap_or_default(),
                 status.scanned,
+                if status.scanned == 1 { "" } else { "s" },
                 status.added
             ))
         } else {
             status.finished_at.map(|_| {
                 format!(
-                    "Last scan: {} files checked, {} new",
-                    status.scanned, status.added
+                    "Last scan: {} file{} checked, {} new",
+                    status.scanned,
+                    if status.scanned == 1 { "" } else { "s" },
+                    status.added
                 )
             })
         };

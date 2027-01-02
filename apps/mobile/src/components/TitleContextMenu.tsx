@@ -12,8 +12,7 @@ import plusIcon from '@/assets/icons/plus.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import { ActionRow } from '@/components/ActionRow'
 import { CenterMenuModal } from '@/components/CenterMenuModal'
-import { Notice } from '@/components/Notice'
-import { Text } from '@/components/Text'
+import { ConfirmPrompt } from '@/components/ConfirmPrompt'
 import { titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { localTitleDeleteTargets } from '@/local-library'
@@ -22,7 +21,6 @@ import { titleHasOfflineDownload } from '@/offline-downloads'
 import { usePlayTitle } from '@/play-title'
 import { isReleased, usePreviewAccess } from '@/preview-access'
 import { useApp, usePlaybackProgress } from '@/state'
-import { useColors } from '@/theme'
 import {
   noMoodIcon,
   watchMoodOption,
@@ -49,7 +47,6 @@ export function TitleContextMenu({
   onClose: () => void
 }) {
   const navigation = useNavigation<Stack>()
-  const colors = useColors()
   const {
     watchStatusFor,
     moodFor,
@@ -148,76 +145,52 @@ export function TitleContextMenu({
       onClose={closeAll}
     >
       {!title ? null : confirmMode === 'hide' ? (
-        <View layout={{ paddingHorizontal: 4, gap: 6 }}>
-          <Text
-            weight="regular"
-            fontSize={13}
-            lineHeight={19}
-            color={colors.muted}
-            layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
-          >
-            It will be hidden from Home, Search, and Libraries. You can restore it in Settings →
-            Hidden titles.
-          </Text>
-          <ActionRow
-            label="Hide this title"
-            icon={eyeOffIcon}
-            danger
-            onPress={() => {
-              triggerHaptic('medium')
-              toggleHidden(title.id)
-              closeAll()
-            }}
-          />
-          <ActionRow label="Cancel" icon={infoIcon} onPress={() => setConfirmMode(null)} />
-        </View>
+        <ConfirmPrompt
+          message="It will be hidden from Home, Search, and Libraries. You can restore it in Settings → Hidden titles."
+          label="Hide this title"
+          icon={eyeOffIcon}
+          onConfirm={() => {
+            triggerHaptic('medium')
+            toggleHidden(title.id)
+            closeAll()
+          }}
+          onCancel={() => setConfirmMode(null)}
+        />
       ) : confirmMode === 'delete' ? (
-        <View layout={{ paddingHorizontal: 4, gap: 6 }}>
-          <Text
-            weight="regular"
-            fontSize={13}
-            lineHeight={19}
-            color={colors.muted}
-            layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
-          >
-            {title.kind === 'series'
+        <ConfirmPrompt
+          message={
+            title.kind === 'series'
               ? deleteTargets?.fileUris.length === 1
                 ? 'This permanently deletes the episode file and empty folders for this show from your device.'
                 : `This permanently deletes all ${deleteTargets?.fileUris.length ?? 0} episode files and empty folders for this show from your device.`
-              : 'This permanently deletes this title’s video file from your device.'}
-          </Text>
-          {error ? <Notice message={error} tone="danger" /> : null}
-          <ActionRow
-            label={busy ? 'Deleting…' : 'Delete permanently'}
-            icon={trashIcon}
-            danger
-            onPress={() => {
-              if (busy || !canDeleteFile) return
-              setBusy(true)
-              setError('')
-              void deleteLocalTitle(title)
-                .then(() => {
-                  const onDeleted = target?.onDeleted
-                  triggerHaptic('success')
-                  closeAll()
-                  onDeleted?.()
-                })
-                .catch((err) => {
-                  setError(
-                    err instanceof Error
-                      ? err.message
-                      : 'Couldn’t delete this file. Check storage permissions and try again.',
-                  )
-                })
-                .finally(() => setBusy(false))
-            }}
-          />
-          <ActionRow
-            label="Cancel"
-            icon={infoIcon}
-            onPress={() => (target?.initialMode ? closeAll() : setConfirmMode(null))}
-          />
-        </View>
+              : 'This permanently deletes this title’s video file from your device.'
+          }
+          error={error}
+          label={busy ? 'Deleting…' : 'Delete permanently'}
+          icon={trashIcon}
+          busy={busy}
+          onConfirm={() => {
+            if (busy || !canDeleteFile) return
+            setBusy(true)
+            setError('')
+            void deleteLocalTitle(title)
+              .then(() => {
+                const onDeleted = target?.onDeleted
+                triggerHaptic('success')
+                closeAll()
+                onDeleted?.()
+              })
+              .catch((err) => {
+                setError(
+                  err instanceof Error
+                    ? err.message
+                    : 'Couldn’t delete this file. Check storage permissions and try again.',
+                )
+              })
+              .finally(() => setBusy(false))
+          }}
+          onCancel={() => (target?.initialMode ? closeAll() : setConfirmMode(null))}
+        />
       ) : confirmMode === 'watchlist' ? (
         <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 18 }}>
           {watchStatusOptions

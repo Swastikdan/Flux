@@ -29,7 +29,7 @@ export function ResetLocalDataSection({ prefs }: { prefs: ServerPreferences }) {
               setResetOpen(true);
             }}
           >
-            <Trash2 size={14} /> Reset…
+            <Trash2 size={14} /> Reset data…
           </Button>
         </SettingsRow>
       </SettingsCard>
@@ -52,10 +52,9 @@ export function ResetLocalDataSection({ prefs }: { prefs: ServerPreferences }) {
               </Modal.Header>
               <Modal.Body>
                 <p className="text-sm leading-relaxed text-muted">
-                  This permanently removes your catalog and watch progress, scan history, and cached
-                  images and playback files. Your configured libraries and folder paths, original
-                  media files, and Flux preferences will remain untouched. Rescan your libraries to
-                  rebuild the catalog.
+                  This permanently clears your catalog, watch progress, scan history, cached images,
+                  and prepared playback files. Your libraries, folders, video files, and settings
+                  stay. Rescan your libraries to rebuild the catalog.
                 </p>
                 <label className="mt-5 block space-y-1.5">
                   <span className="text-xs font-semibold text-muted">Type RESET to continue</span>

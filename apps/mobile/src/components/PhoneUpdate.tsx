@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type PropsWithC
 import { desktop, tv } from '@/desktop'
 import { getInstalledAppInfo, nativeLibrary } from '@/local-library'
 import { useApp } from '@/state'
+import { readText, writeText } from '@/storage'
 import {
   actionLabel,
   apkTarget,
@@ -17,6 +18,7 @@ import { FluxMark, metrics, Pressable, SecondaryButton, Text, useColors } from '
 
 const android = Platform.OS === 'android'
 const mac = desktop && !tv
+const SKIPPED = 'flux.update.skipped'
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
 async function findMacUpdate(): Promise<UiUpdate> {
@@ -69,26 +71,60 @@ function useController() {
     }
   }, [])
 
-  async function checkMac() {
+  async function checkMac(manual = false) {
     if (busy.current) return
     busy.current = true
     setUi({ checking: true })
     const next = await findMacUpdate()
     busy.current = false
     setUi(next)
-    setOffer(next.apkVersion)
+    if (autoUpdate && !manual && !next.required && next.download && (await install(next.download, true))) {
+      setUi({ ...next, staged: true })
+      return
+    }
+    if (manual || next.apkVersion !== readText(SKIPPED)) setOffer(next.apkVersion)
   }
 
   // Once per launch, so the offer never lands on top of a video.
+  const checked = useRef(false)
   useEffect(() => {
-    if (mac && autoUpdate) void checkMac()
+    if (!mac || (checked.current && !autoUpdate)) return
+    checked.current = true
+    void checkMac()
   }, [autoUpdate])
 
-  async function act(install: boolean) {
+  async function install(apk: { url: string; digest: string }, atQuit: boolean) {
+    busy.current = true
+    setPercent(0)
+    const poll = setInterval(() => {
+      const value = nativeLibrary().updateProgress()
+      if (value >= 0) setPercent(value)
+    }, 250)
+    try {
+      const result = await nativeLibrary().installUpdate(apk.url, apk.digest, atQuit)
+      if (!atQuit) {
+        setMessage(result === 'permission'
+          ? 'Allow installs from Flux in Android settings, then tap Install again.'
+          : result === 'restarting'
+            ? 'Restarting Flux…'
+            : 'Android installer opened')
+      }
+      return true
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message.split('\n')[0] || 'Install failed' : 'Install failed')
+      return false
+    } finally {
+      clearInterval(poll)
+      busy.current = false
+      setPercent(null)
+    }
+  }
+
+  async function act(now: boolean) {
     if (busy.current || ui.checking) return
     setMessage('')
-    if (mac && !(install && ui.download)) return checkMac()
-    if (!install) {
+    if (mac && !(now && ui.download)) return checkMac(true)
+    if (!now) {
       requested.current = true
       setOffer(undefined)
       FluxStorage.checkUiUpdate()
@@ -99,30 +135,15 @@ function useController() {
       if (ui.ready) FluxStorage.restartForUpdate(false)
       return
     }
-    busy.current = true
-    setPercent(0)
-    const poll = setInterval(() => {
-      const value = nativeLibrary().updateProgress()
-      if (value >= 0) setPercent(value)
-    }, 250)
-    try {
-      const result = await nativeLibrary().installUpdate(apk.url, apk.digest)
-      setMessage(result === 'permission'
-        ? 'Allow installs from Flux in Android settings, then tap Install again.'
-        : result === 'restarting'
-          ? 'Restarting Flux…'
-          : 'Android installer opened')
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message.split('\n')[0] || 'Install failed' : 'Install failed')
-    } finally {
-      clearInterval(poll)
-      busy.current = false
-      setPercent(null)
-    }
+    await install(apk, false)
   }
   const showModal = ui.required || (offer !== undefined &&
     (offer === (ui.apkBuild ?? ui.apkVersion) || (ui.ready && offer === ui.pending)))
-  return { ui, percent, message, offer, showModal, ignore: () => setOffer(undefined), act }
+  function ignore() {
+    if (mac && ui.apkVersion) writeText(SKIPPED, ui.apkVersion)
+    setOffer(undefined)
+  }
+  return { ui, percent, message, offer, showModal, ignore, act }
 }
 
 const Context = createContext<ReturnType<typeof useController> | null>(null)
@@ -150,6 +171,7 @@ export function UpdateAction({ install = false }: { install?: boolean } = {}) {
     <View layout={{ minWidth: mac ? undefined : 112 }}>
       <SecondaryButton
         full={!mac}
+        size="compact"
         label={actionLabel(ui, percent, install)}
         disabled={!!ui.checking || percent !== null}
         onPress={() => void act(install)}
@@ -163,8 +185,8 @@ function UpdateModal() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const notes = ui.notes?.trim() || (ui.required
-    ? 'Install this Android update to continue using Flux.'
-    : 'An Android app update is available. Release notes were not provided.')
+    ? 'Install this update to continue using Flux.'
+    : 'An update is available. Release notes were not provided.')
   return (
     <View
       layout={{
@@ -202,29 +224,24 @@ function UpdateModal() {
             {`Flux ${ui.apkVersion ?? ui.version} ${ui.required ? 'required' : 'available'}`}
           </Text>
         </View>
+        <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
+        {/* Nitro ScrollView defaults to flex: 1 and collapses inside a content-sized dialog. */}
+        <View layout={{ width: '100%', height: 130, minHeight: 46, flexShrink: 1 }}>
+          <ScrollView layout={{ flex: 1, width: '100%' }} contentInsetAdjustmentBehavior="never">
+            <ScrollViewContent layout={{ width: '100%', paddingVertical: 2, paddingRight: 6 }}>
+              <Text fontSize={14} lineHeight={21} color={colors.muted}>
+                {notes}
+              </Text>
+            </ScrollViewContent>
+          </ScrollView>
+        </View>
         {ui.download ? (
-          <Text fontSize={14} lineHeight={21} color={colors.muted}>
-            Flux will restart to finish installing.
-          </Text>
-        ) : (
-          <>
-            <Text weight="medium" fontSize={15} color={colors.ink}>What’s new</Text>
-            {/* Nitro ScrollView defaults to flex: 1 and collapses inside a content-sized dialog. */}
-            <View layout={{ width: '100%', height: 130, minHeight: 46, flexShrink: 1 }}>
-              <ScrollView layout={{ flex: 1, width: '100%' }} contentInsetAdjustmentBehavior="never">
-                <ScrollViewContent layout={{ width: '100%', paddingVertical: 2, paddingRight: 6 }}>
-                  <Text fontSize={14} lineHeight={21} color={colors.muted}>
-                    {notes}
-                  </Text>
-                </ScrollViewContent>
-              </ScrollView>
-            </View>
-          </>
-        )}
+          <Text fontSize={13} color={colors.muted}>Flux will restart to finish installing.</Text>
+        ) : null}
         {message ? <Text fontSize={13} color={colors.muted}>{message}</Text> : null}
         <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 4 }}>
           {!ui.required ? (
-            <SecondaryButton label="Later" disabled={percent !== null} onPress={ignore} />
+            <SecondaryButton size="compact" label="Later" disabled={percent !== null} onPress={ignore} />
           ) : null}
           <UpdateAction install />
         </View>

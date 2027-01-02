@@ -10,6 +10,7 @@ import {
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import eyeIcon from '@/assets/icons/eye.svg'
 import plusIcon from '@/assets/icons/plus.svg'
+import { Button } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
 import { MotionAllowed } from '@/components/Shimmer'
@@ -556,16 +557,13 @@ export function HomeSections() {
     <SettingsSection
       title="Home screen"
       action={
-        <Pressable
-          onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
+        <Button
+          label="Reset"
+          size="compact"
+          variant="tonal"
           disabled={!changed}
-          layout={{ height: 30, paddingHorizontal: 12, justifyContent: 'center' }}
-          style={{ opacity: changed ? 1 : 0.4, cornerRadius: 999 }}
-        >
-          <Text weight="medium" fontSize={12.5} color={colors.ink}>
-            Reset
-          </Text>
-        </Pressable>
+          onPress={() => updateLabs({ order: defaultOrder, hidden: [] })}
+        />
       }
     >
       <SettingsGroup>

@@ -434,13 +434,16 @@ async function fetchServerDetail(session: ServerSession, title: Title): Promise<
 export async function searchServer(
   session: ServerSession,
   query: string,
+  signal?: AbortSignal,
 ): Promise<{ titles: Title[]; episodes: Array<{ title: Title; episode: Episode }> }> {
   const trimmed = query.trim()
   if (!trimmed) return { titles: [], episodes: [] }
   const payload = await serverJson<{ titles: ApiCard[]; episodes: ApiCard[] }>(
     session,
     `/api/search?q=${encodeURIComponent(trimmed)}`,
+    { signal },
   )
+  if (signal?.aborted || getServerSession() !== session) return { titles: [], episodes: [] }
   const titles = payload.titles
     .filter(isTopLevel)
     .map((card) => register(titleFromCard(session, card)))

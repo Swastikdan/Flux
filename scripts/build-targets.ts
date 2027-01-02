@@ -3,7 +3,7 @@
  * - `macos`: the NitroUI macOS app (`Flux.app`) in `apps/mobile`
  * - `server`: the Rust backend (`apps/server`) with the embedded web UI, as
  *   Windows/Linux/macOS archives and the `Flux Server.app` menu bar app
- * - `mobile`: the Nitro Android and iOS app in `apps/mobile`
+ * - `mobile`: the Nitro Android app in `apps/mobile`
  * - `tv`: the Android TV / Fire TV app in `apps/tv`
  *
  * The previous Rust macOS app in `apps/macos` is no longer released; `testsRustMac`
@@ -43,8 +43,9 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
       if (file.startsWith("apps/tv/")) flags.tv = true;
       if (file.startsWith("packages/api-client/")) flags.macos = flags.mobile = true;
       // The page code and modules are shared. Each platform's own project only releases that platform.
+      if (file.startsWith("apps/mobile/ios/")) continue;
       if (file.startsWith("apps/mobile/macos/")) flags.macos = true;
-      else if (/^apps\/mobile\/(android|ios|scripts|\.maestro)\//.test(file)) flags.mobile = true;
+      else if (/^apps\/mobile\/(android|scripts|\.maestro)\//.test(file)) flags.mobile = true;
       else if (file.startsWith("apps/mobile/")) flags.macos = flags.mobile = true;
       if (
         file === "packages/api-client/src/contracts/routes.json" ||

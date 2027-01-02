@@ -3,7 +3,7 @@ version: 2.1
 parameters:
   macos-task:
     type: enum
-    enum: [none, test, package, app, ios, ios-check]
+    enum: [none, test, package, app]
     default: none
   xcode:
     type: enum
@@ -110,7 +110,6 @@ jobs:
             or:
               - equal: [package, << pipeline.parameters.macos-task >>]
               - equal: [app, << pipeline.parameters.macos-task >>]
-              - equal: [ios, << pipeline.parameters.macos-task >>]
           steps:
             - store_artifacts:
                 path: dist/release-mac

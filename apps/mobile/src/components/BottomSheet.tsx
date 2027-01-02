@@ -35,6 +35,8 @@ type BottomSheetProps = {
   title: string
   onClose: () => void
   scrollable?: boolean
+  /** Keep compact forms mounted and scrollable as the keyboard changes height. */
+  form?: boolean
   /** The sheet only lists options, so desktop shows it as a dropdown instead of a dialog. */
   menu?: boolean
   children: ReactNode
@@ -60,6 +62,7 @@ function MobileSheet({
   title,
   onClose,
   scrollable = false,
+  form = false,
   children,
 }: Omit<BottomSheetProps, 'menu'>) {
   const colors = useColors()
@@ -385,6 +388,7 @@ function MobileSheet({
             ? {
                 width: '100%',
                 maxWidth: scrollable ? 560 : 420,
+                maxHeight: form ? '100%' : undefined,
                 paddingTop: 6,
                 paddingHorizontal: 12,
                 paddingBottom: 14,
@@ -473,9 +477,9 @@ function MobileSheet({
             </Pressable>
           </View>
         </View>
-        {scrollable ? (
+        {scrollable || form ? (
           <ScrollView
-            layout={{ flex: 0, maxHeight: contentMaxHeight }}
+            layout={form ? { flex: 0, flexShrink: 1 } : { flex: 0, maxHeight: contentMaxHeight }}
             contentInsetAdjustmentBehavior="never"
             showsVerticalScrollIndicator={false}
           >

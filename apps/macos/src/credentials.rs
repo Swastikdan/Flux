@@ -141,7 +141,7 @@ impl Credentials {
     pub fn set_pebbly_token(&self, token: &str) -> Result<()> {
         self.pebbly
             .save(token.as_bytes())
-            .context("Couldn’t save the Pebbly link.")
+            .context("Couldn’t save your Pebbly sign-in.")
     }
 
     pub fn delete_pebbly_token(&self) -> Result<()> {
@@ -169,7 +169,7 @@ fn remove_legacy_token(db: &Connection) -> Result<()> {
             db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })?;
-        anyhow::ensure!(busy == 0, "The previous SQLite journal is busy. Close any other Flux instance to finish clearing it.");
+        anyhow::ensure!(busy == 0, "Another copy of Flux is open. Quit it to finish removing the old TMDB token.");
         db.execute(
             "DELETE FROM settings WHERE key = 'tmdb_legacy_checkpoint_pending'",
             [],

@@ -3,6 +3,7 @@ import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { dateFromOffset, getTitle, registerOnlineTitle, type Title } from '@/data/catalog'
 import { useLabs } from '@/labs'
 import { loadPersonDetails } from '@/online'
+import { queryKeys } from '@/query'
 import { useApp } from '@/state'
 
 export function ReleaseRows({
@@ -17,9 +18,13 @@ export function ReleaseRows({
   const { people } = useLabs()
   const { online, isHidden, isFamilyAllowed, preferences } = useApp()
   const available = active && online && preferences.metadataEnabled
-  const scope = [preferences.metadataLanguage, preferences.familyRegion, dateFromOffset(0)]
   const upcoming = useQuery({
-    queryKey: ['following', ...scope, people],
+    queryKey: queryKeys.following(
+      preferences.metadataLanguage,
+      preferences.familyRegion,
+      dateFromOffset(0),
+      people,
+    ),
     enabled: available && people.length > 0,
     staleTime: 60 * 60_000,
     queryFn: async ({ signal }) => {

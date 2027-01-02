@@ -205,10 +205,11 @@ export const ScrubPreview = forwardRef<
   ScrubPreviewHandle,
   {
     viewportWidth: number
+    leftInset: number
     trickplay?: Trickplay
     bottom: number
   }
->(function ScrubPreview({ viewportWidth, bottom, trickplay }, ref) {
+>(function ScrubPreview({ viewportWidth, leftInset, bottom, trickplay }, ref) {
   const colors = useColors()
   const view = useRef<ViewRef>(null)
   const latest = useRef<ScrubState | null>(null)
@@ -259,7 +260,7 @@ export const ScrubPreview = forwardRef<
       isUserInteractionEnabled={false}
       layout={{
         position: 'absolute',
-        left: 0,
+        left: leftInset,
         bottom,
         minWidth: label.cancelling ? 144 : 74,
         alignItems: 'center',

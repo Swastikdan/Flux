@@ -38,8 +38,8 @@ export function ReadyStep({
 
   return (
     <StepPanel
-      title="You're all set"
-      description="Flux scans your libraries in the background. Open it on your other devices with the link below; libraries, users and pairing live in Settings."
+      title="Setup complete"
+      description="Your libraries are scanning in the background. Use the link below to open Flux on other devices."
       action={
         <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[10.5px] font-semibold text-success-soft-foreground">
           <Check size={12} />
@@ -63,7 +63,11 @@ export function ReadyStep({
                 await accountRequest("/setup/complete", {});
                 window.location.assign("/");
               } catch (caught) {
-                setError(caught instanceof Error ? caught.message : "Could not complete setup.");
+                setError(
+                  caught instanceof Error
+                    ? caught.message
+                    : "Could not finish setup. Check that the server is running and try again.",
+                );
               }
             }}
           >
@@ -83,13 +87,13 @@ export function ReadyStep({
               Connect your other devices
             </p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
-              Pairing codes, users, and content permissions live in Settings in the app.
+              Manage pairing codes, users, and library access in Settings.
             </p>
           </div>
         </div>
 
         <div>
-          <p className="text-[11px] font-semibold text-muted">Client entry link</p>
+          <p className="text-[11px] font-semibold text-muted">Link for other devices</p>
           {entry ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg border border-border bg-surface-secondary/50 px-3 py-2 font-mono text-[11px] text-foreground">
@@ -105,15 +109,15 @@ export function ReadyStep({
                 ) : (
                   <Copy size={12} />
                 )}
-                {copied === entry ? "Copied" : "Copy"}
+                {copied === entry ? "Copied" : "Copy link"}
               </button>
             </div>
           ) : (
             <div className="mt-1.5 flex items-start gap-3 rounded-lg border border-border bg-surface-secondary/35 p-3">
               <Server size={15} className="mt-0.5 shrink-0 text-muted" />
               <p className="text-[11.5px] leading-relaxed text-muted">
-                LAN access is off. Turn it on in Server settings after setup, then this page shows
-                the address other devices should open.
+                Network access is off. After setup, turn on “Devices on my network” in Settings →
+                Network to see the link.
               </p>
             </div>
           )}

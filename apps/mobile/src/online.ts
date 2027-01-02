@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import { chooseMatch, entryYear, exactTitle, type ParsedMediaName } from '@flux/media-core'
 /**
  * Live TMDB catalog for online mode. The mobile app bundles the same public
@@ -18,7 +19,7 @@ import { FluxLibrary } from 'app-fluxlibrary'
 
 const BASE = 'https://api.themoviedb.org/3'
 
-/** TMDB copy sometimes carries bidi marks or a BOM that Archivo cannot draw. */
+/** TMDB copy sometimes carries bidi marks or a BOM that Schibsted Grotesk cannot draw. */
 function cleanText(value?: string | null) {
   return (value ?? '')
     .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
@@ -100,6 +101,7 @@ export function clearOnlineCache() {
   writeJson(HOME_CACHE_KEY, null)
   clearPersistedQueries(['online'])
   clearPersistedQueries(['person'])
+  queryClient.removeQueries({ queryKey: ['following'] })
 }
 
 /** Round-trips a small TMDB request so Settings can verify connectivity. */
@@ -366,7 +368,9 @@ export function cachedOnlineHome(
   language = metadataLanguage,
   region = metadataRegion,
 ): OnlineHome | null {
-  const current = queryClient.getQueryData<OnlineHome>(queryKeys.onlineHome(language, region))
+  const current = queryClient.getQueryData<OnlineHome>(
+    queryKeys.onlineHome(language, region, certificationRegion),
+  )
   if (current) return current
   if (language !== 'en-US' || region !== 'US') return null
   if (legacyHome === undefined) {
@@ -419,6 +423,21 @@ function pickCertification(
   return fallback ? read(fallback) : ''
 }
 
+export function catalogQuery(familyLevel: FamilyLevel, search = '', kind?: 'movie' | 'tv') {
+  const { language, certificationRegion } = getMetadataPreferences()
+  const term = search.trim()
+  return queryOptions({
+    queryKey: term
+      ? queryKeys.onlineSearch(term, kind ?? 'all', language, familyLevel, certificationRegion)
+      : queryKeys.onlineTrending(language, familyLevel, certificationRegion),
+    queryFn: ({ signal }) =>
+      term
+        ? searchOnline(term, kind, signal, familyLevel)
+        : fetchOnlineTrending(false, familyLevel),
+    retry: false,
+  })
+}
+
 export async function fetchOnlineTrending(
   force = false,
   familyLevel: FamilyLevel = 'off',
@@ -436,11 +455,9 @@ export async function fetchOnlineTrending(
     // Hydrate exact regional certificates so family filtering uses real ratings.
     const hydrated = await Promise.all(
       items.map(async (item) => {
-        if (item.certification) return item
         const cert = await fetchTmdbCertification('movie', item.tmdbId, certRegion).catch(() => '')
-        if (!cert) return item
         const next = { ...item, certification: cert }
-        registerOnlineTitle(next)
+        if (language === metadataLanguage && certRegion === certificationRegion) registerOnlineTitle(next)
         return next
       }),
     )
@@ -472,7 +489,8 @@ export async function fetchOnlineHome(
   signal?: AbortSignal,
 ): Promise<OnlineHome> {
   const generation = cacheGeneration
-  const queryKey = queryKeys.onlineHome(language, region)
+  const certRegion = certificationRegion
+  const queryKey = queryKeys.onlineHome(language, region, certRegion)
   const saved = cachedOnlineHome(language, region)
   const rows = new Map(saved?.rows.map((row) => [row.key, row]))
   let featured = saved?.featured ?? []
@@ -482,7 +500,8 @@ export async function fetchOnlineHome(
     !signal?.aborted &&
     generation === cacheGeneration &&
     language === metadataLanguage &&
-    region === metadataRegion
+    region === metadataRegion &&
+    certRegion === certificationRegion
   const snapshot = (): OnlineHome => ({
     rows: HOME_SHELVES.flatMap(({ key }) => {
       const row = rows.get(key)
@@ -510,7 +529,7 @@ export async function fetchOnlineHome(
           const title = toTitle(item, kind)
           if (!title) return []
           const detail = queryClient.getQueryData<Title>(
-            queryKeys.onlineTitle(title.id, language, region),
+            queryKeys.onlineTitle(title.id, language, region, certRegion),
           )
           const scoped = detail ?? title
           if (detail || !getTitle(scoped.id)) registerOnlineTitle(scoped)
@@ -546,6 +565,7 @@ export async function searchOnline(
   familyLevel: FamilyLevel = 'off',
 ): Promise<Title[]> {
   const trimmed = query.trim()
+  const certRegion = certificationRegion
   if (!trimmed) return []
   const path =
     kind === 'movie'
@@ -561,18 +581,15 @@ export async function searchOnline(
     .filter((title): title is Title => Boolean(title))
     .filter((title) => Boolean(title.posterPath || title.backdropPath))
   if (familyLevel === 'off' || !items.length) return items
-  const certRegion = certificationRegion
   const head = await Promise.all(
     items.slice(0, 12).map(async (item) => {
-      if (item.certification) return item
       const cert = await fetchTmdbCertification(
         item.kind === 'series' ? 'tv' : 'movie',
         item.tmdbId,
         certRegion,
       ).catch(() => '')
-      if (!cert) return item
       const next = { ...item, certification: cert }
-      registerOnlineTitle(next)
+      if (!signal?.aborted && certRegion === certificationRegion) registerOnlineTitle(next)
       return next
     }),
   )
@@ -637,8 +654,33 @@ export async function loadOnlineArtwork(id: string) {
   }
 }
 
-/** Fill a list title with full detail, artwork and TV seasons. */
+export function onlineTitleQuery(id: string) {
+  const { language, region, certificationRegion } = getMetadataPreferences()
+  return queryOptions({
+    queryKey: queryKeys.onlineTitle(id, language, region, certificationRegion),
+    queryFn: () => fetchOnlineTitle(id, false),
+    retry: false,
+    staleTime: 10 * 60_000,
+  })
+}
+
 export async function loadOnlineTitle(
+  id: string,
+  force = false,
+  options?: LocalMetadataOptions,
+): Promise<Title | null> {
+  // Library matching has its own language and artwork rules.
+  if (options) return fetchOnlineTitle(id, force, options)
+  const query = onlineTitleQuery(id)
+  if (!force) return queryClient.fetchQuery(query)
+  const generation = cacheGeneration
+  const updated = await fetchOnlineTitle(id, true)
+  if (updated && generation === cacheGeneration) queryClient.setQueryData(query.queryKey, updated)
+  return updated
+}
+
+/** Fill a list title with full detail, artwork and TV seasons. */
+async function fetchOnlineTitle(
   id: string,
   force = false,
   options?: LocalMetadataOptions,
@@ -740,8 +782,8 @@ export async function loadOnlineTitle(
   }
   // Only raw TMDB responses are shared across library and catalog requests.
   if (options || generation !== cacheGeneration) return updated
-  if (language === metadataLanguage && region === metadataRegion) registerOnlineTitle(updated)
-  queryClient.setQueryData(queryKeys.onlineTitle(id, language, region), updated)
+  if (language === metadataLanguage && region === metadataRegion && certRegion === certificationRegion)
+    registerOnlineTitle(updated)
   return updated
 }
 

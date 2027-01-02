@@ -28,6 +28,9 @@ the release files.
 | `bun run typecheck:native` | NitroUI Android app types |
 | `bun run bundle:native` | NitroUI Android bundle and assets |
 
+`bun run build:check:mobile` runs the three NitroUI checks through Turborepo, so
+unchanged ones replay from the cache. List new inputs under the matching `//#` task in `turbo.json`.
+
 ### Playback smoke
 
 `bun run smoke:playback` needs FFmpeg with libx264 on `PATH` and a Rust toolchain; it builds and runs `apps/server`. It generates a

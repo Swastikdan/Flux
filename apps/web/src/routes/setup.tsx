@@ -40,7 +40,11 @@ function SetupRoute() {
       if (next === 3) await accountRequest("/setup/progress", { step: next });
       setStepLocal(next);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not save setup.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not save setup progress. Check that the server is running and try again.",
+      );
     }
   };
   if (!setup.data) {
@@ -62,7 +66,7 @@ function SetupRoute() {
     return (
       <main className="flex min-h-dvh items-center justify-center p-8 text-center text-sm text-muted">
         <p>
-          Only an administrator can finish server setup.{" "}
+          Sign in with an administrator account to finish setup.{" "}
           <a href="/" className="text-foreground underline underline-offset-4">
             Open Flux
           </a>

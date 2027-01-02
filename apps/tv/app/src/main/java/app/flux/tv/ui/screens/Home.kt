@@ -129,7 +129,7 @@ fun HomeScreen(catalog: Catalog, nav: Nav, onBrowse: () -> Unit) {
     when {
         current != null && current.rows.isEmpty() -> EmptyHome(onBrowse)
         current != null -> HomeContent(catalog, current, nav)
-        error != null -> ErrorView(error!!, { error = null; attempt++ }, Modifier.padding(start = RailWidth))
+        error != null -> ErrorView(error!!, { error = null; attempt++ }, Modifier.padding(start = RailWidth), retryLabel = "Reload Home")
         else -> HomeSkeleton()
     }
 }

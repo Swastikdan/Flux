@@ -34,7 +34,7 @@ impl PlayerView {
                         "Connected. Matched {enriched} title{}{}.",
                         if enriched == 1 { "" } else { "s" },
                         if review > 0 {
-                            format!(", {review} need review")
+                            format!(", {review} need{} review", if review == 1 { "s" } else { "" })
                         } else {
                             String::new()
                         }

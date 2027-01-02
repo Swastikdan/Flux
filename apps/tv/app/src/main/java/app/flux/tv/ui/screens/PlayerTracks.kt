@@ -61,7 +61,14 @@ internal fun subtitleOptions(tracks: Tracks, player: Player): List<TrackOption> 
         (0 until group.length).mapNotNull { i ->
             val format = group.getTrackFormat(i)
             if (!group.isTrackSupported(i)) return@mapNotNull null
-            TrackOption(format.label ?: format.language ?: "Subtitles", group, i, group.isTrackSelected(i))
+            TrackOption(
+                format.label
+                    ?: format.language?.let { java.util.Locale.forLanguageTag(it).displayLanguage }?.ifEmpty { null }
+                    ?: "Subtitles",
+                group,
+                i,
+                group.isTrackSelected(i),
+            )
         }
     }
     val off = C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes || text.none { it.selected }

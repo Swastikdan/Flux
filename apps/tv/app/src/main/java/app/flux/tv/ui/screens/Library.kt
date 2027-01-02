@@ -65,7 +65,7 @@ fun LibraryScreen(catalog: Catalog, nav: Nav) {
         }
         Box(Modifier.weight(1f)) {
             when {
-                error != null -> ErrorView(error!!, { error = null; end = false; attempt++ })
+                error != null -> ErrorView(error!!, { error = null; end = false; attempt++ }, retryLabel = "Reload library")
                 items.isEmpty() && loading -> PosterGridSkeleton()
                 else -> PosterGrid(
                     items = items,

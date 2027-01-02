@@ -1,10 +1,11 @@
+import { desktop } from '@/desktop'
 import { openWebURL } from '@/links'
 import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useContext, useEffect, useRef, useState } from 'react'
 import cloudIcon from '@/assets/icons/cloud.svg'
 import linkIcon from '@/assets/icons/link.svg'
-import { SecondaryButton, PrimaryButton } from '@/components/Buttons'
+import { ActionBar, SecondaryButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
@@ -220,7 +221,7 @@ export function PebblyScreen({
                   Last synced {lastSyncLabel(pebbly.lastSyncAt)} · {host(pebbly.url)}
                 </Text>
               </View>
-              {split ? <View layout={{ flexDirection: 'row', gap: 10 }}>{buttons}</View> : null}
+              {split ? <View layout={{ flexDirection: desktop ? 'row-reverse' : 'row', gap: desktop ? 8 : 10 }}>{buttons}</View> : null}
             </View>
 
             {split ? null : (
@@ -258,7 +259,7 @@ export function PebblyScreen({
                 padding: 20,
                 flexDirection: split ? 'row' : 'column',
               }}
-              style={{ background: colors.surface, cornerRadius: split ? 14 : 20 }}
+              style={{ background: colors.surface, cornerRadius: 20 }}
             >
               <View layout={{ flex: split ? 1 : undefined, gap: 16 }}>
                 <View
@@ -276,7 +277,7 @@ export function PebblyScreen({
                     {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
                   </Text>
                 </View>
-                {split ? (
+                {split && !desktop ? (
                   <View layout={{ flexDirection: 'row', gap: 10 }}>
                     {linkButton}
                     {newCode}
@@ -284,37 +285,45 @@ export function PebblyScreen({
                 ) : null}
               </View>
 
-              <View
-                layout={{
-                  flex: split ? 1 : undefined,
-                  justifyContent: 'center',
-                  paddingVertical: 16,
-                  paddingHorizontal: 14,
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-                style={{ background: colors.elevated, cornerRadius: 14 }}
-              >
-                {requestingCode && !activeChallenge ? (
-                  <SkeletonBlock width={170} height={30} radius={8} />
-                ) : (
-                  <Text weight="black" fontSize={26} color={colors.ink}>
-                    {activeChallenge?.userCode ?? '---- ----'}
+              <View layout={{ flex: split ? 1 : undefined, gap: 16 }}>
+                <View
+                  layout={{
+                    flex: split && !desktop ? 1 : undefined,
+                    justifyContent: 'center',
+                    paddingVertical: 16,
+                    paddingHorizontal: 14,
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                  style={{ background: colors.elevated, cornerRadius: 14 }}
+                >
+                  {requestingCode && !activeChallenge ? (
+                    <SkeletonBlock width={170} height={30} radius={8} />
+                  ) : (
+                    <Text weight="black" fontSize={26} color={colors.ink}>
+                      {activeChallenge?.userCode ?? '---- ----'}
+                    </Text>
+                  )}
+                  <Text weight="medium" fontSize={11.5} color={colors.muted}>
+                    {pebblyPhase === 'connecting'
+                      ? 'Finishing connection…'
+                      : activeChallenge
+                        ? `Waiting for approval · Expires in ${expiryText}`
+                        : requestingCode
+                          ? 'Requesting linking code…'
+                          : !online
+                            ? 'Offline'
+                            : pebblyError
+                              ? pebblyError
+                              : 'Select Get new code to link'}
                   </Text>
-                )}
-                <Text weight="medium" fontSize={11.5} color={colors.muted}>
-                  {pebblyPhase === 'connecting'
-                    ? 'Finishing connection…'
-                    : activeChallenge
-                      ? `Waiting for approval · Expires in ${expiryText}`
-                      : requestingCode
-                        ? 'Requesting linking code…'
-                        : !online
-                          ? 'Offline'
-                          : pebblyError
-                            ? pebblyError
-                            : 'Select Get new code to link'}
-                </Text>
+                </View>
+                {desktop ? (
+                  <ActionBar>
+                    {linkButton}
+                    {newCode}
+                  </ActionBar>
+                ) : null}
               </View>
 
               {split ? null : (

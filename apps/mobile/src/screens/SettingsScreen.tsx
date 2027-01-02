@@ -7,6 +7,7 @@ import {
   ScrollView,
   ScrollViewContent,
   View,
+  useKeyboardInset,
   useSafeAreaInsets,
   type TextInputRef,
 } from 'nitro-ui-renderer'
@@ -100,6 +101,7 @@ function SettingsList({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const { showTab } = useTabSwitcher()
   const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } =
     useApp()
@@ -346,6 +348,7 @@ function SettingsList({
     {
       label: 'App',
       pages: [
+        { page: 'about', title: 'About & updates', icon: downloadIcon },
         { page: 'general', title: 'General', icon: paletteIcon },
         { page: 'playback', title: 'Playback', icon: speedIcon },
         {
@@ -387,13 +390,9 @@ function SettingsList({
         },
       ],
     },
-    {
-      label: 'Other',
-      pages: [
-        ...(labsAvailable ? [{ page: 'labs' as const, title: 'Labs', icon: slidersIcon }] : []),
-        { page: 'about', title: 'About & updates', icon: downloadIcon },
-      ],
-    },
+    ...(labsAvailable
+      ? [{ label: 'Other', pages: [{ page: 'labs' as const, title: 'Labs', icon: slidersIcon }] }]
+      : []),
   ]
 
   const trimmed = query.trim().toLowerCase()
@@ -429,7 +428,7 @@ function SettingsList({
           layout={{
             paddingHorizontal: desktop ? 0 : split ? 12 : metrics.gutter,
             paddingTop: 4,
-            paddingBottom: desktop ? 40 : insets.bottom + tabBarHeight + 42,
+            paddingBottom: desktop ? 40 : insets.bottom + Math.max(keyboardInset, tabBarHeight) + 42,
             gap: split ? 6 : metrics.sectionGap,
           }}
         >

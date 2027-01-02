@@ -35,7 +35,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
       await cache.invalidateQueries({ queryKey: ["users"] });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create user.");
+      setError(e instanceof Error ? e.message : "Could not create the user. Try again.");
       setBusy(false);
     }
   };

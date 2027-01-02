@@ -30,9 +30,9 @@ async function readError(res: Response): Promise<string> {
   } catch {
     /* not JSON */
   }
-  if (res.status === 401) return "Authentication required.";
+  if (res.status === 401) return "Sign in to continue.";
   if (res.status === 403) return "This action is only available on the server machine.";
-  return `Request failed (${res.status}).`;
+  return `Request failed (HTTP ${res.status}). Try again.`;
 }
 
 function apiUrl(path: string): string {

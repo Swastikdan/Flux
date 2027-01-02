@@ -32,7 +32,7 @@ impl PlayerView {
         let mut items: Vec<AnyElement> = Vec::new();
         match status.phase {
             Phase::Off => {
-                let sign_in = Button::new("pebbly-connect", "Continue on Pebbly")
+                let sign_in = Button::new("pebbly-connect", "Link Pebbly")
                     .primary()
                     .build()
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -41,7 +41,7 @@ impl PlayerView {
                     }));
                 items.push(Self::setting_row("Account", sign_in));
                 items.push(
-                    caption("Sync your watchlist, watch statuses, and collections with Pebbly (pebbly.swastik.workers.dev).")
+                    caption("Sync your watchlist, watch progress, and collections with Pebbly.")
                         .into_any_element(),
                 );
             }
@@ -115,7 +115,7 @@ impl PlayerView {
             phase => {
                 let (label, tone) = match phase {
                     Phase::Syncing => ("Syncing…", Tone::Neutral),
-                    Phase::Error => ("Will retry", Tone::Warning),
+                    Phase::Error => ("Sync error · will retry", Tone::Warning),
                     Phase::SignedOut => ("Signed out", Tone::Danger),
                     _ => ("Connected", Tone::Success),
                 };
@@ -167,7 +167,7 @@ impl PlayerView {
                                 cx.notify();
                             })),
                     );
-                items.push(Self::setting_row("Controls", buttons.into_any_element()));
+                items.push(Self::setting_row("Actions", buttons.into_any_element()));
             }
         }
         if let Some(error) = error {

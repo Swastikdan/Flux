@@ -33,7 +33,7 @@ export function FolderPicker({
         onPress={() => setOpen(true)}
         aria-label="Add folder"
       >
-        <Plus size={16} /> Add
+        <Plus size={16} /> Add folder
       </Button>
       <Modal isOpen={open} onOpenChange={setOpen}>
         <Modal.Backdrop>
@@ -62,7 +62,7 @@ export function FolderPicker({
               </Modal.Body>
               <Modal.Footer>
                 <Button className="w-full rounded-full" onPress={() => setOpen(false)}>
-                  Done
+                  Use folders
                 </Button>
               </Modal.Footer>
             </Modal.Dialog>

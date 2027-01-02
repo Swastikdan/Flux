@@ -123,8 +123,8 @@ pub(crate) fn progress_bar(fraction: f64) -> impl IntoElement {
 impl PlayerView {
     fn render_welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
         crate::ui::empty::EmptyState::new(Icon::Film, "Welcome to Flux")
-            .body("Add your movie and TV folders to build your library. Everything stays on this Mac.")
-            .action(crate::ui::button::Button::new("add-library", "Add a library").icon(Icon::FolderPlus).primary().large().build().on_click(cx.listener(|this, _, window, cx| {
+            .body("Add your movie and TV folders to build your library. Your video files stay on this Mac.")
+            .action(crate::ui::button::Button::new("add-library", "Add library").icon(Icon::FolderPlus).primary().large().build().on_click(cx.listener(|this, _, window, cx| {
                 this.add_library_open = true;
                 this.library_error = None;
                 window.focus(&this.focus_handle(), cx);

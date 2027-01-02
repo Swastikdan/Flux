@@ -4,19 +4,18 @@ import { nativeLibrary } from '@/local-library'
 import { normalizeServerAddress } from '@flux/api-client/contracts/connection'
 import { probeServer } from '@/server/transport'
 import { BottomSheet } from '@/components/BottomSheet'
-import {
-  TextInput,
-  View,
-} from 'nitro-ui-renderer'
+import { FormInput } from '@/components/FormInput'
+import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
+import refreshIcon from '@/assets/icons/refresh.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { ActionBar, Button, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { SwipeTabBar } from '@/components/SwipeTabs'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
-import { SettingsGroup, SettingsScroll, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
+import { SettingsGroup, SettingsScroll, SettingsRow, SettingsSection, SettingsSectionLabel } from '@/components/Settings'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import type { RootStackParamList } from '@/navigation'
@@ -142,6 +141,26 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
     }
   }
 
+  const nearbyServers = servers.length ? (
+    <SettingsGroup>
+      {servers.map((server, index) => (
+        <SettingsRow
+          key={server.address}
+          title={server.name}
+          subtitle={server.address}
+          icon={serverIcon}
+          selected={address === server.address}
+          navigation
+          onPress={() => {
+            setAddress(server.address)
+            setSelectedAddress(server.address)
+          }}
+          last={index === servers.length - 1}
+        />
+      ))}
+    </SettingsGroup>
+  ) : null
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       {embedded ? null : (
@@ -183,25 +202,39 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
               </View>
             </View>
             <View
-              layout={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}
+              layout={{
+                flexDirection: desktop ? 'row' : 'column',
+                alignItems: desktop ? 'center' : undefined,
+                paddingHorizontal: 16,
+                paddingVertical: 14,
+                gap: 12,
+              }}
               style={{ background: colors.surface, cornerRadius: 6 }}
             >
-              <Text weight="regular" fontSize={13} lineHeight={20} color={colors.muted}>
+              <Text
+                weight="regular"
+                fontSize={13}
+                lineHeight={20}
+                color={colors.muted}
+                layout={desktop ? { flex: 1 } : undefined}
+              >
                 Combines this server with folders on this device. Uses the device copy when a title
                 is in both.
               </Text>
               <View layout={{ flexDirection: 'row', gap: 8 }}>
                 {serverStatus !== 'connected' ? (
-                  <View layout={{ flex: 1 }}>
+                  <View layout={{ flex: desktop ? undefined : 1 }}>
                     <SecondaryButton
+                      size="compact"
                       label={serverStatus === 'loading' ? 'Checking…' : 'Retry connection'}
                       disabled={busy || serverStatus === 'loading'}
                       onPress={() => void retryServer()}
                     />
                   </View>
                 ) : null}
-                <View layout={{ flex: 1 }}>
+                <View layout={{ flex: desktop ? undefined : 1 }}>
                   <SecondaryButton
+                    size="compact"
                     label="Disconnect"
                     onPress={async () => {
                       await disconnectServer()
@@ -216,33 +249,33 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
 
         {!connected ? (
           <>
-            {supportsDiscovery ? (
+            {desktop ? (
+              <SettingsSection
+                title="Nearby servers"
+                action={
+                  <Button
+                    label={searching ? 'Searching…' : 'Search again'}
+                    icon={refreshIcon}
+                    size="compact"
+                    variant="tonal"
+                    disabled={searching}
+                    onPress={() => setSearchRound((round) => round + 1)}
+                  />
+                }
+              >
+                {nearbyServers}
+              </SettingsSection>
+            ) : supportsDiscovery ? (
               <View layout={{ gap: 10 }}>
                 <SecondaryButton
                   label={searching ? 'Finding nearby servers…' : 'Find nearby servers'}
                   disabled={searching}
                   onPress={() => setSearchRound((round) => round + 1)}
                 />
-                {servers.length ? (
+                {nearbyServers ? (
                   <>
                     <SettingsSectionLabel>Nearby servers</SettingsSectionLabel>
-                    <SettingsGroup>
-                      {servers.map((server, index) => (
-                        <SettingsRow
-                          key={server.address}
-                          title={server.name}
-                          subtitle={server.address}
-                          icon={serverIcon}
-                          selected={address === server.address}
-                          navigation
-                          onPress={() => {
-                            setAddress(server.address)
-                            setSelectedAddress(server.address)
-                          }}
-                          last={index === servers.length - 1}
-                        />
-                      ))}
-                    </SettingsGroup>
+                    {nearbyServers}
                   </>
                 ) : null}
               </View>
@@ -250,6 +283,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
               <View layout={{ gap: 16 }}>
                 <Field
                   key={selectedAddress}
+                  kind="url"
                   label="Server address"
                   placeholder="https://192.168.1.20:8766"
                   value={address}
@@ -269,6 +303,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
                 {auth === 'pairing' ? (
                   <>
                     <Field
+                      kind="number"
                       label="Pairing code"
                       placeholder="123456"
                       value={code}
@@ -281,12 +316,14 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
                 ) : (
                   <>
                     <Field
+                      kind="username"
                       label="Username"
                       placeholder="owner"
                       value={username}
                       onChange={setUsername}
                     />
                     <Field
+                      kind="password"
                       label="Password"
                       placeholder="Password"
                       value={password}
@@ -295,11 +332,13 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
                   </>
                 )}
 
-                <PrimaryButton
-                  label={busy || serverStatus === 'loading' ? 'Connecting…' : 'Connect'}
-                  disabled={busy || serverStatus === 'loading'}
-                  onPress={() => void connect()}
-                />
+                <ActionBar>
+                  <PrimaryButton
+                    label={busy || serverStatus === 'loading' ? 'Connecting…' : 'Connect'}
+                    disabled={busy || serverStatus === 'loading'}
+                    onPress={() => void connect()}
+                  />
+                </ActionBar>
               </View>
           </>
         ) : null}
@@ -311,27 +350,29 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
         onClose={() => setCertificate(undefined)}
       >
         {certificate ? (
-          <View layout={{ padding: 20, gap: 12 }}>
+          <View layout={{ padding: desktop ? 8 : 20, gap: 12 }}>
             <Text fontSize={14} color={colors.ink}>
               Compare this SHA-256 fingerprint with the one shown by your Flux Server.
             </Text>
             <Text fontSize={13} color={colors.muted}>
               {certificate.fingerprint}
             </Text>
-            <PrimaryButton
-              label="Trust and connect"
-              onPress={() => {
-                const selected = certificate
-                setCertificate(undefined)
-                void nativeLibrary()
-                  .trustServer(selected.address, selected.fingerprint)
-                  .then(() => (selected.reconnect ? refreshServer() : connect(true)))
-                  .catch((error: unknown) =>
-                    setMessage(error instanceof Error ? error.message : 'Could not save trust.'),
-                  )
-              }}
-            />
-            <SecondaryButton label="Cancel" onPress={() => setCertificate(undefined)} />
+            <ActionBar>
+              <PrimaryButton
+                label="Trust and connect"
+                onPress={() => {
+                  const selected = certificate
+                  setCertificate(undefined)
+                  void nativeLibrary()
+                    .trustServer(selected.address, selected.fingerprint)
+                    .then(() => (selected.reconnect ? refreshServer() : connect(true)))
+                    .catch((error: unknown) =>
+                      setMessage(error instanceof Error ? error.message : 'Could not save trust.'),
+                    )
+                }}
+              />
+              <SecondaryButton label="Cancel" onPress={() => setCertificate(undefined)} />
+            </ActionBar>
           </View>
         ) : null}
       </BottomSheet>
@@ -340,11 +381,13 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
 }
 
 function Field({
+  kind,
   label,
   placeholder,
   value,
   onChange,
 }: {
+  kind: 'url' | 'number' | 'username' | 'password'
   label?: string
   placeholder: string
   value: string
@@ -362,7 +405,8 @@ function Field({
         layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
         style={{ background: colors.surface, cornerRadius: 14 }}
       >
-        <TextInput
+        <FormInput
+          kind={kind}
           defaultValue={value}
           placeholder={placeholder}
           onTextChanged={(change) => onChange(change.text)}

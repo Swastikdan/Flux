@@ -107,10 +107,10 @@ export function OfflineLibrarySettings() {
               result.people === 1 ? "" : "s"
             }, and ${(result.assets ?? 0).toLocaleString()} image${result.assets === 1 ? "" : "s"}.`
           : result.reason === "offline"
-            ? "Connect to the server to refresh the offline library."
+            ? "Connect to the server to sync the offline cache."
             : result.reason === "playing"
-              ? "Playback is running. Refresh the library once it ends."
-              : `Could not refresh the library${result.message ? `: ${result.message}` : "."}`,
+              ? "Playback is running. Sync the offline cache once it ends."
+              : `Could not sync the offline cache${result.message ? `: ${result.message}` : "."}`,
       );
       void queryClient.invalidateQueries({ queryKey: ["prefetch-stats"] });
     },
@@ -182,7 +182,7 @@ export function OfflineLibrarySettings() {
               isDisabled={clear.isPending}
             >
               {clear.isPending && <RotateCw size={14} className="animate-spin" />}
-              {clear.isPending ? "Clearing…" : "Clear"}
+              {clear.isPending ? "Clearing…" : "Clear cache"}
             </Button>
           </SettingsRow>
         </SettingsCard>
@@ -193,7 +193,7 @@ export function OfflineLibrarySettings() {
 
       <SettingsSection
         title="Limits"
-        description="Browser storage is an estimate; the browser may evict images at any time."
+        description="Browser storage is an estimate; the browser may remove cached images when storage runs low."
       >
         <SettingsCard>
           <NumberSetting

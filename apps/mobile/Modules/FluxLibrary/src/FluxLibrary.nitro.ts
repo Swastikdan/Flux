@@ -45,7 +45,8 @@ export declare class FluxLibrary extends HybridObject {
   isWifi(): boolean
   installedVersion(): string
   installedBuild(): number
-  installUpdate(url: string, sha256: string): Promise<string>
+  /** `atQuit` is for the Mac: the checked update replaces the app the next time it closes. */
+  installUpdate(url: string, sha256: string, atQuit: boolean): Promise<string>
   /** Returns the current APK download progress percentage (0-100), or -1 when unknown/idle. */
   updateProgress(): number
   /** Triggers subtle semantic haptic feedback on the host platform. */

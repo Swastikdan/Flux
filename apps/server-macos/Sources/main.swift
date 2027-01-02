@@ -162,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let chosen = (preferred...upper).first(where: {
             portAvailable($0) && portAvailable($0 + 1)
         }) else {
-            fail("No free port was available for Flux Server.")
+            fail("No free port pair between \(preferred) and \(upper + 1).")
             return
         }
 
@@ -443,7 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             lastError = nil
         } catch {
-            lastError = "Login item: \(error.localizedDescription)"
+            lastError = "Could not update Start at Login: \(error.localizedDescription)"
         }
         rebuildMenu()
     }

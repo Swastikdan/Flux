@@ -44,7 +44,7 @@ export function AccessRulesFieldset({
       <legend className="text-xs font-semibold tracking-[0.01em] text-muted">Library access</legend>
       <p className="text-xs leading-relaxed text-muted">
         Choose a library, folder, or title from the suggestions, or paste the ID from a title link.
-        Exclusions override grants; maturity restrictions always apply.
+        Exclusions override allows; maturity limits always apply.
       </p>
 
       <datalist id={`libraries-${user.id}`}>
@@ -79,7 +79,7 @@ export function AccessRulesFieldset({
         </p>
       ) : shown.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted">
-          No access yet. Add a library, folder, or title grant before this account can browse.
+          No access yet. Add an allowed library, folder, or title before this account can browse.
         </p>
       ) : (
         <div className="space-y-2">

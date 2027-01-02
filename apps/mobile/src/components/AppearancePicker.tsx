@@ -36,7 +36,7 @@ function Window({ mode }: { mode: 'light' | 'dark' }) {
         {[0, 1].map((card) => (
           <View
             key={card}
-            layout={{ flex: 1, height: 14 }}
+            layout={{ flex: 1, height: 22 }}
             style={{ background: colors.tonal, cornerRadius: 4 }}
           />
         ))}
@@ -62,7 +62,7 @@ function ThemeTile({ value, label, icon }: { value: ThemeMode; label: string; ic
         }}
       >
         <View
-          layout={{ height: 120, flexDirection: 'row', overflow: 'hidden' }}
+          layout={{ height: 160, flexDirection: 'row', overflow: 'hidden' }}
           style={{ cornerRadius: 14 }}
         >
           {value === 'system' ? (

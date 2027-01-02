@@ -214,7 +214,7 @@ export function FolderBrowser({
             isDisabled={!customInputPath.trim()}
             className="h-10 shrink-0 px-3 text-[11px]"
           >
-            Open
+            Open folder
           </Button>
           <Button
             variant="secondary"
@@ -225,7 +225,7 @@ export function FolderBrowser({
             isDisabled={!customInputPath.trim()}
             className="h-10 shrink-0 px-3 text-[11px]"
           >
-            Add
+            Add folder
           </Button>
         </div>
       </details>

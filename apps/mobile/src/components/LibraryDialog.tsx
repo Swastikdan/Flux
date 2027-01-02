@@ -2,7 +2,7 @@ import { TextInput, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import plusIcon from '@/assets/icons/plus.svg'
 import { BottomSheet, SheetRow } from '@/components/BottomSheet'
-import { Button } from '@/components/Buttons'
+import { ActionBar, Button } from '@/components/Buttons'
 import { DesktopDialog } from '@/components/DesktopSheet'
 import { Notice } from '@/components/Notice'
 import { SettingsGroup, SettingsRow, SettingsSection } from '@/components/Settings'
@@ -130,7 +130,7 @@ export function LibraryDialog({
   const [error, setError] = useState('')
   const sampleMb = Number(sample)
   const validSize = Number.isInteger(sampleMb) && sampleMb >= 0 && sampleMb <= 4294967295
-  const fieldStyle = { background: colors.tonal, cornerRadius: 12 }
+  const fieldStyle = { background: colors.tonal, cornerRadius: 14 }
 
   function update(change: Partial<LocalLibrarySettings>) {
     setSettings((current) => ({ ...current, ...change }))
@@ -168,13 +168,15 @@ export function LibraryDialog({
       open
       wide
       footer={
-        <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
-          <Button label="Cancel" variant="tonal" disabled={saving} onPress={onClose} />
-          <Button
-            label={saving ? 'Saving…' : 'Save'}
-            disabled={saving || !name.trim() || !uris.length || !validSize}
-            onPress={save}
-          />
+        <View layout={{ paddingHorizontal: 8, paddingBottom: 8 }}>
+          <ActionBar>
+            <Button
+              label={saving ? 'Saving…' : 'Save'}
+              disabled={saving || !name.trim() || !uris.length || !validSize}
+              onPress={save}
+            />
+            <Button label="Cancel" variant="tonal" disabled={saving} onPress={onClose} />
+          </ActionBar>
         </View>
       }
       title={editing ? 'Edit library' : 'New library'}
@@ -236,7 +238,7 @@ export function LibraryDialog({
           ) : null}
           {folderError ? <Notice message={folderError} tone="danger" /> : null}
         </SettingsSection>
-        <SettingsSection title="Library Settings">
+        <SettingsSection title="Library settings">
           <SettingsGroup>
             <Choice
               title="Metadata language"
@@ -276,7 +278,7 @@ export function LibraryDialog({
             />
           </SettingsGroup>
         </SettingsSection>
-        <SettingsSection title="Ignore Files">
+        <SettingsSection title="Ignore files">
           <SettingsGroup>
             <SettingsRow title="Ignore samples smaller than (MB)">
               <TextInput
@@ -298,7 +300,7 @@ export function LibraryDialog({
             <Notice message="Enter a whole number of MB, or 0 to keep samples." tone="danger" />
           )}
         </SettingsSection>
-        <SettingsSection title="Automatic Grouping">
+        <SettingsSection title="Automatic grouping">
           <SettingsGroup>
             <SettingsRow title="Group multi-part videos">
               <Toggle

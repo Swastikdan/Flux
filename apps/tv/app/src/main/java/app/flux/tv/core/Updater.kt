@@ -85,12 +85,12 @@ object Updater {
         val request = Request.Builder().url(MANIFEST).header("Cache-Control", "no-cache").build()
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return@withContext null
-            if (!response.isSuccessful) throw IllegalStateException("Update check failed (HTTP ${response.code}).")
+            if (!response.isSuccessful) throw IllegalStateException("Could not check for updates (error ${response.code}). Try again later.")
             val json = JSONObject(response.body.string())
             val version = json.getString("latestVersion")
             val apk = json.optString("apkName").ifEmpty { "Flux-tv-$version.apk" }
             val url = json.optString("url").ifEmpty { "https://github.com/Swastikdan/Flux/releases/download/tv-v$version/$apk" }
-            require(url.startsWith("https://")) { "Update URL must use HTTPS." }
+            require(url.startsWith("https://")) { "The update link is not secure. Update canceled." }
             Release(
                 version = version,
                 code = json.getInt("versionCode"),
@@ -101,8 +101,8 @@ object Updater {
     }
 
     private suspend fun download(context: Context, release: Release): State = withContext(Dispatchers.IO) {
-        require(release.url.startsWith("https://")) { "Update URL must use HTTPS." }
-        require(release.sha256.matches(Regex("[0-9a-f]{64}"))) { "Missing or invalid APK checksum." }
+        require(release.url.startsWith("https://")) { "The update link is not secure. Update canceled." }
+        require(release.sha256.matches(Regex("[0-9a-f]{64}"))) { "The update details are incomplete or damaged. Cannot install." }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apk = File(dir, "flux-tv-${release.code}.apk")
         dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
@@ -114,8 +114,8 @@ object Updater {
         }
         val partial = File(dir, "${apk.name}.part")
         client.newCall(Request.Builder().url(release.url).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("Update download failed (HTTP ${response.code}).")
-            if (!response.request.url.isHttps) throw IllegalStateException("Update redirect must use HTTPS.")
+            if (!response.isSuccessful) throw IllegalStateException("Could not download the update (error ${response.code}). Try again later.")
+            if (!response.request.url.isHttps) throw IllegalStateException("The update download link is not secure. Update canceled.")
             val body = response.body
             val total = body.contentLength()
             body.byteStream().use { input ->
@@ -139,7 +139,7 @@ object Updater {
         }
         if (sha256(partial) != release.sha256) {
             partial.delete()
-            throw IllegalStateException("Update checksum verification failed.")
+            throw IllegalStateException("The update download was damaged and removed. Try again.")
         }
         check(partial.renameTo(apk)) { "Could not save the downloaded update." }
         State.Ready(release, apk)
@@ -151,7 +151,7 @@ object Updater {
         val app = context.applicationContext
         Thread {
             runCatching {
-                check(sha256(ready.apk) == ready.release.sha256) { "The cached APK has changed." }
+                check(sha256(ready.apk) == ready.release.sha256) { "The downloaded update file changed. Download it again." }
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                     .apply { setAppPackageName(app.packageName) }

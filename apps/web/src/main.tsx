@@ -101,6 +101,11 @@ function dismissBootSplash(): void {
 }
 
 async function bootstrap() {
+  if (import.meta.env.DEV) {
+    const { installBreakUiHarness } = await import("@/dev/break-ui-harness");
+    installBreakUiHarness(queryClient);
+  }
+
   // Installable client shell: one shared worker serves the app shell for every
   // viewer and the artwork cache for local ones (see lib/app-shell-sw.ts).
   registerAppShellServiceWorker();

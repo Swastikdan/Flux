@@ -41,7 +41,11 @@ export function SubtitleSearchModal({
       await queryClient.invalidateQueries({ queryKey: ["subtitles", fileId] });
     },
     onError: (caught) => {
-      setError(caught instanceof Error ? caught.message : "Could not save this subtitle.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not save this subtitle. Check your connection and try again.",
+      );
     },
     onSettled: () => setDownloading(null),
   });
@@ -91,11 +95,11 @@ export function SubtitleSearchModal({
                 <p className="rounded-xl border border-danger/20 bg-danger/5 p-3 text-[12px] text-danger-soft-foreground">
                   {results.error instanceof Error
                     ? results.error.message
-                    : "Could not search for subtitles."}
+                    : "Could not search subtitles. Try again."}
                 </p>
               ) : (results.data?.results.length ?? 0) === 0 ? (
                 <p className="rounded-xl border border-border bg-surface-secondary/40 p-4 text-center text-[12px] text-muted">
-                  No matching subtitles were found.
+                  No subtitles matched this file.
                 </p>
               ) : (
                 <ul className="max-h-96 divide-y divide-border/60 overflow-auto rounded-xl border border-border">

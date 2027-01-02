@@ -245,6 +245,7 @@ fun PillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    contentDescription: String? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -268,7 +269,7 @@ fun PillButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         ) {
-            if (icon != null) Icon(painterResource(icon), label, Modifier.size(22.dp))
+            if (icon != null) Icon(painterResource(icon), contentDescription ?: label, Modifier.size(22.dp))
             if (label != null) Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
     }
@@ -318,7 +319,7 @@ fun TvTextField(
             inner()
         }
     }
-    val style = TextStyle(color = FluxColors.Ink, fontSize = 18.sp, fontFamily = Archivo)
+    val style = TextStyle(color = FluxColors.Ink, fontSize = 18.sp, fontFamily = SchibstedGrotesk)
     val options = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false)
     if (password) {
         BasicSecureTextField(
@@ -401,7 +402,7 @@ fun Modifier.reveal(delayMillis: Int = 0): Modifier {
 }
 
 @Composable
-fun ErrorView(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun ErrorView(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier, retryLabel: String = "Retry") {
     val focus = remember { FocusRequester() }
     Column(
         modifier.fillMaxSize(),
@@ -409,7 +410,7 @@ fun ErrorView(message: String, onRetry: () -> Unit, modifier: Modifier = Modifie
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(message, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 20.dp).width(520.dp))
-        PillButton(null, "Retry", onRetry, Modifier.focusRequester(focus))
+        PillButton(null, retryLabel, onRetry, Modifier.focusRequester(focus))
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }

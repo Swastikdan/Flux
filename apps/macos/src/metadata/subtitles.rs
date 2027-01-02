@@ -27,7 +27,7 @@ pub fn search_subtitles(
         .strip_prefix("tt")
         .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
     {
-        return Err("No IMDb match was found for this title.".into());
+        return Err("This title isn’t matched yet. Match it in Fix matches before searching for subtitles.".into());
     }
     let base = endpoints::opensubtitles_base();
     let url = match episode {
@@ -44,7 +44,7 @@ pub fn search_subtitles(
     }
     let body = response
         .into_string()
-        .map_err(|_| "Couldn’t read OpenSubtitles' answer.".to_string())?;
+        .map_err(|_| "Couldn’t read the response from OpenSubtitles. Try again.".to_string())?;
     let value: Value = serde_json::from_str(&body)
         .map_err(|_| "Unexpected response from OpenSubtitles.".to_string())?;
     parse_subtitles(&value)
@@ -57,7 +57,7 @@ pub fn download_subtitle(
     video: &std::path::Path,
 ) -> std::result::Result<PathBuf, String> {
     if !subtitle_url_ok(&result.url) {
-        return Err("Invalid subtitle download link.".into());
+        return Err("This subtitle link isn’t valid. Try another result.".into());
     }
     let response = endpoints::no_redirect_agent()
         .get(&result.url)
@@ -75,7 +75,7 @@ pub fn download_subtitle(
         .map_err(|_| "Couldn’t download this subtitle.".to_string())?;
     let text = String::from_utf8_lossy(&bytes);
     if bytes.len() > endpoints::SUBTITLE_MAX_BYTES || !text.contains("-->") {
-        return Err("This result isn’t a readable subtitle file.".into());
+        return Err("This file isn’t a valid subtitle. Try another result.".into());
     }
     save_subtitle(
         video,

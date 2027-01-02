@@ -195,8 +195,8 @@ function Logs() {
               </Select.Trigger>
               <Select.Popover>
                 <ListBox>
-                  <ListBox.Item id="all" textValue="All Components">
-                    All Components
+                  <ListBox.Item id="all" textValue="All components">
+                    All components
                     <ListBox.ItemIndicator />
                   </ListBox.Item>
                   {components.map((c) => (
@@ -220,7 +220,7 @@ function Logs() {
               ) : (
                 <Copy size={13} />
               )}
-              <span className="hidden min-[400px]:inline">{copied ? "Copied" : "Copy"}</span>
+              <span className="hidden min-[400px]:inline">{copied ? "Copied" : "Copy logs"}</span>
             </Button>
 
             <Button
@@ -231,7 +231,7 @@ function Logs() {
               aria-label="Download full log file"
             >
               <Download size={13} />
-              <span className="hidden min-[400px]:inline">Export</span>
+              <span className="hidden min-[400px]:inline">Download logs</span>
             </Button>
           </div>
         </div>
@@ -373,7 +373,7 @@ function LogRow({ entry }: { entry: LogEntry }) {
               onPress={() => setExpanded(!expanded)}
               className="ml-2 h-auto bg-transparent p-0 text-[10px] text-muted hover:underline md:h-auto"
             >
-              {expanded ? "[hide context]" : "[context]"}
+              {expanded ? "Hide details" : "Show details"}
             </Button>
           )}
         </div>

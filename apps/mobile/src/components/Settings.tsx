@@ -1,6 +1,6 @@
 import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
-import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, View, useKeyboardInset, useSafeAreaInsets } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { createContext, useContext, type ReactNode } from 'react'
 import checkIcon from '@/assets/icons/check.svg'
@@ -62,6 +62,7 @@ export function SettingsScroll({
   children: ReactNode
 }) {
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const split = useContext(SettingsSplit)
   return (
     <ScrollView
@@ -73,7 +74,7 @@ export function SettingsScroll({
         layout={{
           paddingHorizontal: desktop ? 32 : metrics.gutter,
           paddingTop: top,
-          paddingBottom: insets.bottom + bottom,
+          paddingBottom: insets.bottom + keyboardInset + bottom,
           flexGrow: grow ? 1 : undefined,
         }}
       >

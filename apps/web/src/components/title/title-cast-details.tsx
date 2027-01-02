@@ -99,7 +99,7 @@ export function TitleCastDetails({
         <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <HardDrive size={13} className="text-muted" aria-hidden />
-            <h2 className="text-[12px] font-bold tracking-[-0.01em] text-foreground">Details</h2>
+            <h2 className="text-[12px] font-bold tracking-[-0.01em] text-foreground">File details</h2>
           </div>
 
           <dl className="mt-3 text-[11.5px]">
@@ -133,7 +133,7 @@ export function TitleCastDetails({
             {file.subtitleCount ? (
               <DetailRow
                 label="Subtitles"
-                value={`${file.subtitleCount.toLocaleString()} tracks`}
+                value={`${file.subtitleCount.toLocaleString()} ${file.subtitleCount === 1 ? "track" : "tracks"}`}
               />
             ) : null}
             {file.size ? <DetailRow label="File size" value={formatBytes(file.size)} /> : null}

@@ -160,11 +160,11 @@ pub(crate) fn title_placeholder(title: &str, size: f32) -> gpui_kit::Div {
         )
 }
 
-/// Rendered width of a single line of Archivo text.
+/// Rendered width of a single line of Schibsted Grotesk text.
 fn text_width(window: &Window, text: &str, size: f32, weight: gpui_kit::FontWeight) -> f32 {
     let font = gpui_kit::Font {
         weight,
-        ..gpui_kit::font("Archivo")
+        ..gpui_kit::font("Schibsted Grotesk")
     };
     let run = gpui_kit::TextRun {
         len: text.len(),

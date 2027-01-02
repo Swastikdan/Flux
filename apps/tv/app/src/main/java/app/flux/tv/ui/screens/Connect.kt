@@ -111,14 +111,14 @@ fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
         },
         subtitle = when (step) {
             Step.ADDRESS -> if (found.isEmpty()) "Enter the address shown in your server's device settings." else "Pick a server on your network, or enter its address."
-            Step.TRUST -> "Check this fingerprint matches the one in Flux Server."
+            Step.TRUST -> "Check that this code matches the certificate fingerprint in Flux Server."
             Step.SIGN_IN -> if (usePassword) "Use your Flux account." else "Create a pairing code in Flux Server's device settings."
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (step) {
                 Step.ADDRESS -> {
-                    PillButton(null, "Nearby phones", { phones = true })
+                    PillButton(null, "Connect a phone", { phones = true })
                     if (found.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.reveal()) {
                             found.forEachIndexed { index, server ->
@@ -159,7 +159,7 @@ fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillButton(null, "Trust", {
+                        PillButton(null, "Trust server", {
                             run {
                                 Http.trust(fingerprint)
                                 ServerApi.probe(normalized)
@@ -184,7 +184,7 @@ fun ConnectScreen(onConnected: () -> Unit, onBack: () -> Unit) {
                             keyboardType = KeyboardType.Number,
                         )
                     }
-                    PillButton(null, if (busy) "Connecting…" else "Connect", {
+                    PillButton(null, if (busy) "Signing in…" else "Sign in", {
                         run {
                             val session = if (usePassword) ServerApi.pair(normalized, null, username, password)
                             else ServerApi.pair(normalized, code, null, null)

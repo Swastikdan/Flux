@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react'
-import regular from '@/assets/fonts/GoogleSans_400Regular.ttf'
-import medium from '@/assets/fonts/GoogleSans_500Medium.ttf'
-import bold from '@/assets/fonts/GoogleSans_600SemiBold.ttf'
-import black from '@/assets/fonts/GoogleSans_700Bold.ttf'
+import regular from '@/assets/fonts/SchibstedGrotesk_400Regular.ttf'
+import medium from '@/assets/fonts/SchibstedGrotesk_500Medium.ttf'
+import bold from '@/assets/fonts/SchibstedGrotesk_600SemiBold.ttf'
+import black from '@/assets/fonts/SchibstedGrotesk_700Bold.ttf'
 
 export const fonts = { regular, medium, bold, black }
 

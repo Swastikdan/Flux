@@ -33,7 +33,7 @@ export function BottomNav({ className }: { className?: string }) {
     },
     { to: "/collections" as const, label: "Collections", icon: FolderHeart, params: undefined },
     { to: "/history" as const, label: "History", icon: Clock3, params: undefined },
-    { to: "/settings" as const, label: "You", icon: UserRound, params: undefined },
+    { to: "/settings" as const, label: "Settings", icon: UserRound, params: undefined },
   ];
 
   return (
@@ -75,7 +75,7 @@ export function BottomNav({ className }: { className?: string }) {
                   active && "bg-surface-secondary",
                 )}
               >
-                {item.label === "You" ? (
+                {item.to === "/settings" ? (
                   <UserAvatar
                     user={account.data?.user ?? getSignedInUser()}
                     size={22}

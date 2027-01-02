@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import filmIcon from '@/assets/icons/film.svg'
 import hardDriveIcon from '@/assets/icons/hard-drive.svg'
 import { BottomSheet } from '@/components/BottomSheet'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { ActionBar, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { Notice } from '@/components/Notice'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
@@ -215,21 +215,23 @@ export function StorageScreen({ embedded = false }: { embedded?: boolean }) {
           if (!deleting) setSelected(undefined)
         }}
       >
-        <View layout={{ padding: 20, gap: 12 }}>
+        <View layout={{ padding: desktop ? 8 : 20, gap: 12 }}>
           <Text fontSize={14} color={colors.ink}>
             Permanently delete {selected?.name ?? 'this video'} from your device?
           </Text>
           {error ? <Notice message={error} /> : null}
-          <PrimaryButton
-            label={deleting ? 'Deleting…' : 'Delete file'}
-            disabled={deleting}
-            onPress={() => void remove()}
-          />
-          <SecondaryButton
-            label="Cancel"
-            disabled={deleting}
-            onPress={() => setSelected(undefined)}
-          />
+          <ActionBar>
+            <PrimaryButton
+              label={deleting ? 'Deleting…' : 'Delete file'}
+              disabled={deleting}
+              onPress={() => void remove()}
+            />
+            <SecondaryButton
+              label="Cancel"
+              disabled={deleting}
+              onPress={() => setSelected(undefined)}
+            />
+          </ActionBar>
         </View>
       </BottomSheet>
     </View>

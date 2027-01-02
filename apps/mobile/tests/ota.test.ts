@@ -84,4 +84,12 @@ test('the Mac is offered only a newer, verifiable Mac build', async () => {
   expect(updateStatus(macUpdate(newest, '0.1.0'))).toBe('Up to date')
   expect(updateStatus(macUpdate(newest, '0.0.0'))).toBe('Up to date')
   expect(newestMacRelease([android])).toBeUndefined()
+  expect(updateStatus({ ...update, staged: true })).toBe('Update 0.0.10 installs when you quit Flux')
+  const policy = (body: string) =>
+    macUpdate(newestMacRelease([{ ...mac('0.0.10'), body }]), '0.0.9')
+  const required = policy('## Flux\n<!-- flux-mac {"minimum":"0.0.10","notes":"New\\nplayer"} -->\n')
+  expect(required).toMatchObject({ required: true, notes: 'New\nplayer' })
+  expect(policy('<!-- flux-mac {"minimum":"0.0.9","notes":"New"} -->').required).toBe(false)
+  expect(policy('<!-- flux-mac {"minimum":"","notes":"New"} -->').required).toBe(false)
+  expect(policy('<!-- flux-mac {broken} -->')).toMatchObject({ required: false, apkVersion: '0.0.10' })
 })

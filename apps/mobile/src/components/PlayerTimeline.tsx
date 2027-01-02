@@ -48,13 +48,15 @@ export const PlayerTimeline = forwardRef<
     duration: number
     initialPosition: number
     bottom: number
+    leftInset: number
+    rightInset: number
     onSeek: (seconds: number) => void
     onScrubState?: (state: ScrubState | null) => void
     onHover?: (state: ScrubState | null) => void
     onTouch?: () => void
   }
 >(function PlayerTimeline(
-  { positionRef, duration, initialPosition, bottom, onSeek, onScrubState, onHover, onTouch },
+  { positionRef, duration, initialPosition, bottom, leftInset, rightInset, onSeek, onScrubState, onHover, onTouch },
   ref,
 ) {
   const controller = useContext(ViewControllerContext)
@@ -196,6 +198,7 @@ export const PlayerTimeline = forwardRef<
 
   useLayoutEffect(() => {
     const sync = () => {
+      widthRef.current = 0
       const total = durationRef.current
       const current = scrubbingRef.current ? dragFractionRef.current * total : positionRef.current
       applyVisuals(total > 0 ? current / total : 0, total)
@@ -203,7 +206,7 @@ export const PlayerTimeline = forwardRef<
     sync()
     const frame = requestAnimationFrame(sync)
     return () => cancelAnimationFrame(frame)
-  }, [applyVisuals, duration, positionRef])
+  }, [applyVisuals, duration, positionRef, leftInset, rightInset])
 
   useEffect(() => {
     if (!controller) return
@@ -354,8 +357,8 @@ export const PlayerTimeline = forwardRef<
     <View
       layout={{
         position: 'absolute',
-        left: 24,
-        right: 24,
+        left: leftInset + 24,
+        right: rightInset + 24,
         bottom,
         flexDirection: 'row',
         alignItems: 'center',

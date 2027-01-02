@@ -1,6 +1,6 @@
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import cloudIcon from '@/assets/icons/cloud.svg'
 import folderIcon from '@/assets/icons/folder.svg'
 import serverIcon from '@/assets/icons/server-stack.svg'
@@ -15,7 +15,7 @@ import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/S
 import { FluxLogo, FluxMark } from '@/components/Brand'
 import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
-import { directPlayerParams } from '@/direct-video'
+import { usePendingVideo } from '@/play-title'
 import type { RootStackParamList } from '@/navigation'
 import { useApp } from '@/state'
 import type { LibraryFolderKind } from '@/local-library'
@@ -24,13 +24,7 @@ import { useColors } from '@/theme'
 type Stack = StackNavigationProp<RootStackParamList>
 
 export function OnboardingScreen() {
-  const navigation = useNavigation<Stack>()
-  const { pendingVideoUrl, clearPendingVideoUrl } = useApp()
-  useEffect(() => {
-    if (!pendingVideoUrl) return
-    clearPendingVideoUrl()
-    navigation.push('Player', directPlayerParams(pendingVideoUrl))
-  }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
+  usePendingVideo()
   return <WatchingModeFlow />
 }
 

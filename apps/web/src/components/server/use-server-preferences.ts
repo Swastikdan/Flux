@@ -98,7 +98,7 @@ export function useServerPreferences() {
       setResetOpen(false);
       setResetPhrase("");
       setResetMessage(
-        `Reset complete. Cleared ${titles} titles and ${files} indexed files. Kept ${libraries} configured libraries and their folders; rescan them to rebuild the catalog.`,
+        `Reset complete. Cleared ${titles} ${titles === 1 ? "title" : "titles"} and ${files} ${files === 1 ? "file" : "files"}. Kept ${libraries} ${libraries === 1 ? "library" : "libraries"}; rescan to rebuild the catalog.`,
       );
       await queryClient.invalidateQueries();
     },

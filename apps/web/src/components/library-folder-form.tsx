@@ -169,13 +169,13 @@ export function LibraryFolderForm({
         <Choice
           label="Certification country"
           value={settings.certificationCountry}
-          options={[["", "Inherit"], ...countryOptions]}
+          options={[["", "Server default"], ...countryOptions]}
           onChange={(certificationCountry) => setSettings({ ...settings, certificationCountry })}
         />
         <Choice
           label="Image language"
           value={settings.imageLanguage}
-          options={[["", "Inherit"], ...LANGUAGE_OPTIONS]}
+          options={[["", "Server default"], ...LANGUAGE_OPTIONS]}
           onChange={(imageLanguage) => setSettings({ ...settings, imageLanguage })}
         />
         {toggle("excludeFromSearch", "Exclude from search")}
@@ -212,7 +212,7 @@ export function LibraryFolderForm({
             onChange={(event) => setSettings({ ...settings, sampleMb: Number(event.target.value) })}
           />
         </label>
-        {toggle("plexIgnore", "Read .plexignore alongside .embyignore")}
+        {toggle("plexIgnore", "Also read .plexignore files")}
       </section>
       <section className="space-y-4 border-t border-border pt-5">
         <h3 className="text-lg font-semibold">Automatic grouping</h3>
@@ -233,7 +233,7 @@ export function LibraryFolderForm({
           {submit.isPending
             ? initialLibrary
               ? "Saving…"
-              : "Creating and scanning…"
+              : "Creating library…"
             : completeLabel}
         </Button>
       </div>

@@ -206,10 +206,10 @@ impl PlayerView {
         let heading = match section {
             SettingsSection::Playback => "Playback",
             SettingsSection::Libraries => "Libraries",
-            SettingsSection::Metadata => "Metadata & episode markers",
+            SettingsSection::Metadata => "Metadata & markers",
             SettingsSection::Overview => "Overview",
             SettingsSection::FixMatches => "Fix matches",
-            SettingsSection::Maintenance => "Maintenance & diagnostics",
+            SettingsSection::Maintenance => "Maintenance",
             SettingsSection::Server => "Flux Server",
             SettingsSection::Sync => "Pebbly sync",
         };

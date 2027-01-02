@@ -195,7 +195,7 @@ impl PlayerView {
             return empty_state(
                 Icon::Refresh,
                 "Connecting to Flux Server…",
-                "Its titles appear here once it answers.",
+                "Titles appear here once Flux Server responds.",
                 None,
             )
             .into_any_element();
@@ -230,8 +230,8 @@ impl PlayerView {
             .to_string();
         empty_state(
             Icon::Server,
-            "Flux Server isn't connected",
-            &format!("Flux couldn't reach {address}. Check that the server is running and on this network."),
+            "Flux Server isn’t connected",
+            &format!("Flux couldn’t reach {address}. Check that the server is running and on this network."),
             Some(actions.into_any_element()),
         )
         .into_any_element()
@@ -641,7 +641,7 @@ impl PlayerView {
                                 .items_center()
                                 .gap(px(8.))
                                 .child(icon(Icon::TrendingUp, 22., theme::accent()))
-                                .child(h2("Top 10 in your library")),
+                                .child(h2("Most played in your library")),
                         )
                         .child(
                             div()

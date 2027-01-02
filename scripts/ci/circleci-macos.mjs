@@ -20,8 +20,6 @@ const files = {
   test: [],
   package: [`Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`, "flux-server-macos-arm64.tar.gz"],
   app: [`Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`],
-  ios: [`Flux-iOS-${FLUX_RELEASE_VERSION}-unsigned.ipa`],
-  "ios-check": [],
 };
 
 if (!CIRCLECI_TOKEN || !CIRCLECI_PROJECT_SLUG || !CIRCLECI_PIPELINE_DEFINITION_ID) {

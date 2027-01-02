@@ -15,7 +15,7 @@ Source review of `a205d40`. This review covers shared components and screen layo
 
 ## Typography and icons for review
 
-Mobile and the landing site ship Google Sans. Web, GPUI and TV use Archivo. Keep the installed faces pending a comparison of long titles, tab labels and metadata at larger text sizes. The offline preview uses system fonts and demonstrates hierarchy only.
+Every app and the landing site ship Schibsted Grotesk. Check long titles, tab labels and metadata at larger text sizes. The offline preview uses system fonts and demonstrates hierarchy only.
 
 Use the title detail arrow for back navigation throughout mobile. Reserve horizontal chevrons for paging within a gallery or shelf. Preserve filled and outline tab states so selection remains visible without color.
 

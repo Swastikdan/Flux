@@ -42,7 +42,6 @@ section() {
   if [[ -n "$changes" ]]; then printf "\nWhat's new\n\n%s\n" "$changes"; fi
   printf '\n'
 }
-section 'iOS and iPadOS (unsigned, sign before installing)' 'Flux-iOS-*-unsigned.ipa' apps/mobile packages/media-core packages/api-client
 section 'Windows server and web player' 'flux-server-windows-x64.zip' apps/server apps/web packages/api-client scripts/build-server.ts
 section 'Android' 'Flux-Android-*.apk' apps/mobile packages/media-core
 if [[ -s "$artifacts/Flux-Android.js" ]]; then
@@ -52,6 +51,19 @@ if [[ -s "$artifacts/Flux-Android.js" ]]; then
     "$GITHUB_REPOSITORY" "$apk_version" "$native" "$apk_version"
 fi
 section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/mobile packages/media-core packages/api-client scripts/package-nitro-macos.ts
+if compgen -G "$artifacts/Flux-[0-9]*-mac-arm64.dmg" >/dev/null; then
+  # The Mac app reads this line: the notes it shows and the oldest version it still accepts.
+  minimum="${FLUX_MIN_MAC_VERSION:-}"
+  if [[ -n "$minimum" ]]; then
+    [[ "$minimum" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ &&
+      "$(printf '%s\n' "$minimum" "$FLUX_RELEASE_VERSION" | sort -V | tail -1)" == "$FLUX_RELEASE_VERSION" ]] || {
+      echo "FLUX_MIN_MAC_VERSION must be a version no newer than this release." >&2
+      exit 1
+    }
+  fi
+  printf '<!-- flux-mac %s -->\n\n' "$(jq -nc --arg minimum "$minimum" \
+    --rawfile notes "$(dirname "$0")/../apps/mobile/release-notes.txt" '{$minimum, notes: $notes[:768]}')"
+fi
 section 'Server and web player' 'flux-server-*.tar.gz' apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts
 section 'macOS server menu bar app' 'Flux-Server-*.dmg' apps/server-macos scripts/package-server-macos.ts
 

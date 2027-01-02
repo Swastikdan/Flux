@@ -171,7 +171,7 @@ function CollectionsRoute() {
             isDisabled={!name.trim() || busy}
             className="h-9 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-foreground hover:bg-accent/88"
           >
-            {busy ? "Creating…" : "Create"}
+            {busy ? "Creating…" : "Create collection"}
           </Button>
           <Button
             type="button"
@@ -201,7 +201,7 @@ function CollectionsRoute() {
           <State
             icon={FolderHeart}
             title="No collections yet"
-            body="Flux groups movies from the same TMDB franchise automatically. Create a collection to group anything else."
+            body="Movie series from TMDB are grouped here automatically. Create a collection to group other titles."
             action={newCollectionButton()}
           />
         )
@@ -211,7 +211,7 @@ function CollectionsRoute() {
             {automatic.length > 0 && (
               <div>
                 <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                  Automatic from TMDB
+                  TMDB collections
                 </p>
                 <ul>
                   {automatic.map((collection) => (
@@ -304,7 +304,7 @@ function CollectionsRoute() {
               <State
                 icon={FolderHeart}
                 title="Select a collection"
-                body="Pick a collection on the left, or create a new one."
+                body="Select a collection, or create a new one."
               />
             ) : selected.isLoading && !current ? (
               <CollectionDetailSkeleton />
@@ -319,7 +319,7 @@ function CollectionsRoute() {
                     </h2>
                     <p className="mt-1 text-[11.5px] text-muted">
                       {items.length.toLocaleString()} {items.length === 1 ? "title" : "titles"}
-                      {automaticCollection ? " · Automatic from TMDB" : ""}
+                      {automaticCollection ? " · Automatic TMDB collection" : ""}
                     </p>
                   </div>
                   {!automaticCollection && (
@@ -336,7 +336,7 @@ function CollectionsRoute() {
 
                 {items.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border p-8 text-center text-[12px] text-muted">
-                    Empty collection. Open a title’s menu and choose “Add to collection”.
+                    No titles in this collection. Open a title’s More options menu and choose “Add to collection”.
                   </div>
                 ) : (
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">

@@ -40,6 +40,7 @@ export function EditUserDialog({
     }
     setError("");
     setBusy(true);
+    let accountSaved = false;
     try {
       await accountRequest(
         `/users/${user.id}`,
@@ -51,6 +52,7 @@ export function EditUserDialog({
         },
         "PUT",
       );
+      accountSaved = true;
       if (rules)
         await accountRequest(
           `/users/${user.id}/rules`,
@@ -66,7 +68,13 @@ export function EditUserDialog({
       await cache.invalidateQueries({ queryKey: ["users"] });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save changes.");
+      setError(
+        accountSaved
+          ? `Account updated, but could not save library access rules.${e instanceof Error ? ` ${e.message}` : ""}`
+          : e instanceof Error
+            ? e.message
+            : "Could not save changes.",
+      );
       setBusy(false);
     }
   };
@@ -167,7 +175,7 @@ export function EditUserDialog({
                   </div>
                   {isSelf && (
                     <p className="text-xs text-muted">
-                      You cannot disable or demote your own administrator account.
+                      You cannot disable or change the role of your own administrator account.
                     </p>
                   )}
                 </fieldset>
@@ -196,8 +204,8 @@ export function EditUserDialog({
                       </Select.Trigger>
                       <Select.Popover>
                         <ListBox>
-                          <ListBox.Item id="none" textValue="No maturity limit">
-                            No maturity limit
+                          <ListBox.Item id="none" textValue="No limit">
+                            No limit
                             <ListBox.ItemIndicator />
                           </ListBox.Item>
                           {MATURITY_AGES.map((age) => (

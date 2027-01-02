@@ -41,7 +41,7 @@ echo "mode=$mode" >> "$GITHUB_OUTPUT"
 if [[ "${PUBLISH:-false}" == true ]]; then
   [[ "$FLUX_RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   if [[ "$mode" == ota ]]; then
-    test "$(stat -c %s apps/mobile/.build/app.js)" -le 16777216
+    test "$(wc -c < apps/mobile/.build/app.js)" -le 16777216
     cp apps/mobile/.build/app.js .build/android/Flux-Android.js
     digest=$(sha256sum .build/android/Flux-Android.js | cut -d' ' -f1)
   else

@@ -66,7 +66,7 @@ export function WatchTopBar({
         type="button"
         onClick={onShowStats}
         aria-label="Show playback stats"
-        title="Stats for nerds"
+        title="Playback stats"
         className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-white/10 px-3 text-xs font-semibold text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${controlsVisible ? "pointer-events-auto" : "pointer-events-none"}`}
       >
         <Activity size={16} />
@@ -83,13 +83,13 @@ export function WatchTopBar({
 export function PlaybackStoppedNotice({ leavePlayer }: { leavePlayer: () => void }) {
   return (
     <div className="absolute inset-x-0 top-16 z-[75] mx-auto w-[min(92vw,460px)] rounded-xl border border-white/15 bg-[#181818]/95 p-4 text-center text-white shadow-2xl">
-      <p className="text-sm font-semibold">Playback stopped by the server owner.</p>
+      <p className="text-sm font-semibold">Playback stopped by the server administrator.</p>
       <button
         type="button"
         onClick={leavePlayer}
         className="mt-3 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white/85 transition hover:bg-white/10"
       >
-        Back to the title
+        Leave player
       </button>
     </div>
   );
@@ -118,7 +118,7 @@ export function PlayerContextMenu({
         autoFocus
         onClick={onShowStats}
       >
-        Stats for nerds
+        Playback stats
       </button>
     </div>
   );

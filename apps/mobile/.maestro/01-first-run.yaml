@@ -10,5 +10,14 @@ name: First run opens server setup
 - launchApp:
     stopApp: false
 - assertVisible: Server address
+- tapOn: Account
+- tapOn: owner
+- inputText: "fluxuser"
+- hideKeyboard
+- assertVisible: ".*fluxuser.*"
+- tapOn: Pairing code
+- assertNotVisible: ".*fluxuser.*"
+- tapOn: Account
+- assertVisible: ".*fluxuser.*"
 - launchApp
 - assertVisible: Set up your collection

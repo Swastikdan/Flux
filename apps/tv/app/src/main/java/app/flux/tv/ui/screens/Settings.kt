@@ -57,7 +57,7 @@ fun SettingsScreen(nav: Nav) {
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
 
-        PillButton(null, "Nearby phones", { phones = true })
+        PillButton(null, "Connect a phone", { phones = true })
         Section("Source")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AppMode.entries.forEachIndexed { index, option ->
@@ -78,7 +78,7 @@ fun SettingsScreen(nav: Nav) {
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.width(420.dp),
                     )
-                    PillButton(null, "Remove", { Flux.removeServer(server) })
+                    PillButton(null, "Remove server", { Flux.removeServer(server) })
                 }
             }
             PillButton(null, "Add server", { nav.push(Route.Connect) })
@@ -87,7 +87,7 @@ fun SettingsScreen(nav: Nav) {
         if (mode != AppMode.ONLINE) {
             Section("Labs")
             var handoff by remember { mutableStateOf(Flux.prefs.handoff) }
-            PillButton(null, "Playback handoff · ${if (handoff) "On" else "Off"}", {
+            PillButton(null, "Resume from other devices · ${if (handoff) "On" else "Off"}", {
                 handoff = !handoff
                 Flux.prefs.handoff = handoff
             }, active = handoff)

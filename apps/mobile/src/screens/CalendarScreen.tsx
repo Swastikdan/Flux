@@ -1,4 +1,4 @@
-import { pageGutter } from '@/desktop'
+import { desktop, pageGutter } from '@/desktop'
 import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useState } from 'react'
@@ -135,7 +135,7 @@ export function CalendarScreen() {
           <ScrollView
             layout={{ flex: 1 }}
             contentInsetAdjustmentBehavior="never"
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator={desktop}
           >
             <ScrollViewContent
               layout={{ paddingHorizontal: pageGutter, paddingBottom: insets.bottom + 30 }}

@@ -2,6 +2,7 @@
 /// original files when a title is removed.
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { api } from "@/client";
 import { queries } from "@/queries";
 import { clampPercent, formatBytes } from "@/lib/format";
@@ -19,6 +20,7 @@ export function OptimizerSettings() {
   const { data: settingsData } = useQuery(queries.settings());
   const queryClient = useQueryClient();
   const [cap, setCap] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
   const cacheLimit = settingsData?.settings.optimizeMaxCacheGb;
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function OptimizerSettings() {
       <SettingsCard>
         <SettingsRow
           label="Prepare before playing"
-          description="Wait for a cached copy when browser playback requires conversion."
+          description="Wait for a prepared copy instead of converting live."
         >
           <SettingsSwitch
             label="Prepare before playing"
@@ -72,9 +74,9 @@ export function OptimizerSettings() {
             onChange={(hardwareAcceleration) => save.mutate({ hardwareAcceleration })}
           />
         </SettingsRow>
-        <SettingsRow label="Conversion effort" wide>
+        <SettingsRow label="Conversion speed" wide>
           <Select
-            aria-label="Conversion effort"
+            aria-label="Conversion speed"
             selectedKey={settingsData?.settings.transcodeProfile ?? "balanced"}
             onSelectionChange={(key) => save.mutate({ transcodeProfile: String(key) })}
             isDisabled={!settingsData || save.isPending}
@@ -122,9 +124,7 @@ export function OptimizerSettings() {
             size="sm"
             variant="danger-soft"
             isDisabled={clear.isPending || data?.running}
-            onPress={() => {
-              if (confirm("Clear cached playback copies?")) clear.mutate();
-            }}
+            onPress={() => setConfirmClear(true)}
           >
             Clear cache
           </Button>
@@ -147,13 +147,24 @@ export function OptimizerSettings() {
             }
             onPress={() => save.mutate({ optimizeMaxCacheGb: limit })}
           >
-            Save
+            Save limit
           </Button>
         </SettingsRow>
       </SettingsCard>
       {save.isError && <SettingsNote tone="danger">{save.error.message}</SettingsNote>}
       {clear.isError && <SettingsNote tone="danger">{clear.error.message}</SettingsNote>}
       {clear.isSuccess && <SettingsNote>Playback cache cleared.</SettingsNote>}
+      <ConfirmDialog
+        isOpen={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="Clear playback cache?"
+        body="Prepared copies are deleted. Files will be prepared again when needed."
+        confirmLabel="Clear cache"
+        onConfirm={() => {
+          setConfirmClear(false);
+          clear.mutate();
+        }}
+      />
     </SettingsSection>
   );
 }

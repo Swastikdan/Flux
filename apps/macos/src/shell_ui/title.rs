@@ -61,7 +61,7 @@ impl PlayerView {
                         "title-play",
                         Some(Icon::Play),
                         match resume_at {
-                            Some(at) => format!("Resume  {}", format_time(at)),
+                            Some(at) => format!("Resume {}", format_time(at)),
                             None => "Play".into(),
                         },
                         true,
@@ -114,7 +114,7 @@ impl PlayerView {
                                 "title-watched",
                                 Some(Icon::CircleCheck),
                                 if watched {
-                                    "Remove from watched"
+                                    "Mark as unwatched"
                                 } else {
                                     "Mark as watched"
                                 },

@@ -20,7 +20,7 @@ function preparationEta(seconds: number | null | undefined): string | null {
 function preparationHeadline(mode: string | null | undefined, status: string): string {
   if (status === "failed") return "Playback preparation failed";
   if (status !== "running" && status !== "queued") return "Playback unavailable";
-  if (mode === "remux") return "Repacking for your browser";
+  if (mode === "remux") return "Preparing video for your browser";
   if (mode === "transcode") return "Optimizing for your browser";
   return "Preparing for playback";
 }
@@ -54,13 +54,13 @@ export function PlaybackStatusCard({
               onClick={() => void play.refetch()}
               className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition hover:bg-white/85"
             >
-              Try again
+              Retry playback
             </button>
             <button
               onClick={leavePlayer}
               className="rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10"
             >
-              Back
+              Leave player
             </button>
           </div>
         </>
@@ -72,7 +72,7 @@ export function PlaybackStatusCard({
             onClick={leavePlayer}
             className="mt-2 rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10"
           >
-            Back
+            Leave player
           </button>
         </div>
       ) : preparationActive || play.isFetching ? (
@@ -83,7 +83,7 @@ export function PlaybackStatusCard({
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="text-ink-muted">
                   {preparation.mode === "remux"
-                    ? "Repacking the video into MP4 — no re-encoding"
+                    ? "Changing video format to MP4 without re-encoding"
                     : "Converting the tracks this browser cannot play"}
                 </span>
                 <span className="font-mono tabular-nums text-white">{preparationPercent}%</span>
@@ -112,7 +112,7 @@ export function PlaybackStatusCard({
               <p className="text-sm text-ink-muted">
                 {preparation?.queuePosition && preparation.queuePosition > 0
                   ? `Position ${preparation.queuePosition} in the queue.`
-                  : "This copy is prepared once, then it plays instantly."}
+                  : "Prepared once, then saved for future playback."}
               </p>
             </div>
           )}
@@ -120,7 +120,7 @@ export function PlaybackStatusCard({
             onClick={leavePlayer}
             className="mt-6 rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10"
           >
-            Back
+            Leave player
           </button>
         </>
       ) : (
@@ -130,20 +130,21 @@ export function PlaybackStatusCard({
           </p>
           <p className="mt-2 text-sm text-ink-muted">{play.data?.reason}</p>
           <p className="mt-4 text-sm text-ink-muted">
-            {preparation?.error ?? "This file cannot be prepared right now."}
+            {preparation?.error ??
+              "Could not prepare this file. The cause is unknown; try again or check the server log."}
           </p>
           <div className="mt-6 flex items-center justify-center gap-3">
             <button
               onClick={() => void play.refetch()}
               className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition hover:bg-white/85"
             >
-              Try again
+              Retry playback
             </button>
             <button
               onClick={leavePlayer}
               className="rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 transition hover:bg-white/10"
             >
-              Back
+              Leave player
             </button>
           </div>
         </>

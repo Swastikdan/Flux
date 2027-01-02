@@ -234,7 +234,7 @@ impl PlayerView {
         let mut page = div().flex().flex_col().gap(px(18.));
         if count == 0 {
             return page
-                .child(crate::shell_ui::empty_state(Icon::Clock, "Nothing watched yet", "Finish a movie or an episode and it appears here, newest first, so you can rewatch it in a click.", None))
+                .child(crate::shell_ui::empty_state(Icon::Clock, "Nothing watched yet", "Movies and episodes you finish appear here, newest first.", None))
                 .into_any_element();
         }
         let now = std::time::SystemTime::now()

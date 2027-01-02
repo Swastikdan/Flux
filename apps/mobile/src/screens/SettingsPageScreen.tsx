@@ -13,9 +13,9 @@ import { openWebURL } from '@/links'
 import { Platform } from 'nitro-ui-core'
 import {
   List,
-  TextInput,
   View,
   ListDataSource,
+  useKeyboardInset,
   useSafeAreaInsets,
   type ListItem,
   type ListRenderers,
@@ -32,10 +32,11 @@ import moreIcon from '@/assets/icons/more.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
+import { FormInput } from '@/components/FormInput'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { HapticsSettings } from '@/components/HapticsSettings'
 import { labNames, updateLabs, useLabs } from '@/labs'
-import { Button, Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { ActionBar, Button, Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { FluxMark } from '@/components/Brand'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
@@ -241,6 +242,7 @@ function createLicenseSource() {
 function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const navigation = useNavigation<Stack>()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<LicenseEntry | null>(null)
@@ -325,7 +327,8 @@ function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : (
         <View layout={{ flex: 1 }}>
           <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 8, gap: 8 }}>
-            <TextInput
+            <FormInput
+              kind="search"
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
               onTextChanged={(change) => setQuery(change.text)}
@@ -343,8 +346,8 @@ function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
             estimatedItemSize={74}
             dataSource={source}
             renderers={licenseRenderers}
-            contentPadding={{ top: 0, bottom: insets.bottom + 28 }}
-            showsVerticalScrollIndicator={false}
+            contentPadding={{ top: 0, bottom: insets.bottom + keyboardInset + 28 }}
+            showsVerticalScrollIndicator={desktop}
           />
         </View>
       )}
@@ -575,10 +578,19 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
                       onPress={() => navigation.navigate('Title', { id: entry.id })}
                       last={index === folderTitles.length - 1}
                     >
-                      <Chip
-                        label={entry.tmdbId ? 'Edit' : 'Identify'}
-                        onPress={() => navigation.push('IdentifyTitle', { id: entry.id })}
-                      />
+                      {desktop ? (
+                        <Button
+                          label={entry.tmdbId ? 'Edit' : 'Identify'}
+                          size="compact"
+                          variant="tonal"
+                          onPress={() => navigation.push('IdentifyTitle', { id: entry.id })}
+                        />
+                      ) : (
+                        <Chip
+                          label={entry.tmdbId ? 'Edit' : 'Identify'}
+                          onPress={() => navigation.push('IdentifyTitle', { id: entry.id })}
+                        />
+                      )}
                     </SettingsRow>
                   ))}
             </SettingsGroup>
@@ -672,15 +684,17 @@ function FoldersPage({ embedded = false }: { embedded?: boolean } = {}) {
           <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
             Your original videos will stay untouched.
           </Text>
-          <PrimaryButton
-            label="Remove"
-            onPress={() => {
-              for (const root of folder?.roots ?? []) removeLibraryFolder(root.uri)
-              setConfirmRemove(false)
-              setOpenFolder(null)
-            }}
-          />
-          <SecondaryButton label="Cancel" onPress={() => setConfirmRemove(false)} />
+          <ActionBar>
+            <PrimaryButton
+              label="Remove"
+              onPress={() => {
+                for (const root of folder?.roots ?? []) removeLibraryFolder(root.uri)
+                setConfirmRemove(false)
+                setOpenFolder(null)
+              }}
+            />
+            <SecondaryButton label="Cancel" onPress={() => setConfirmRemove(false)} />
+          </ActionBar>
         </View>
       </BottomSheet>
     </View>
@@ -930,7 +944,7 @@ function PageBody({ page }: { page: SettingsPage }) {
           onClose={() => setFamilySheet(null)}
         >
           {familySheet === 'region' ? (
-            <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
+            <View layout={desktop ? { gap: metrics.groupGap } : { paddingBottom: 8 }}>
               {familyRegions.map(([code, label]) => (
                 <SheetRow
                   key={code}
@@ -946,7 +960,7 @@ function PageBody({ page }: { page: SettingsPage }) {
               ))}
             </View>
           ) : (
-            <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
+            <View layout={desktop ? { gap: metrics.groupGap } : { paddingBottom: 8 }}>
               {familyLevels.map((level) => (
                 <SheetRow
                   key={level}
@@ -964,6 +978,7 @@ function PageBody({ page }: { page: SettingsPage }) {
           )}
         </BottomSheet>
         <BottomSheet
+          form
           open={pinRequest !== null}
           title={
             pinRequest?.mode === 'set'
@@ -986,22 +1001,24 @@ function PageBody({ page }: { page: SettingsPage }) {
                     ? 'Enter your current PIN before setting a new one.'
                     : 'Confirm this change.'}
             </Text>
-            <TextInput
+            <FormInput
+              kind="pin"
               key={`${pinRequest?.mode ?? 'pin'}-pin`}
               defaultValue=""
               placeholder="4–6 digit PIN"
               onTextChanged={(change) => setPin(change.text)}
               layout={{ height: fieldHeight, paddingHorizontal: 16 }}
-              style={{ background: colors.surface, cornerRadius: 14 }}
+              style={{ background: desktop ? colors.elevated : colors.surface, cornerRadius: 14 }}
             />
             {pinRequest?.mode === 'set' ? (
-              <TextInput
+              <FormInput
+                kind="pin"
                 key="pin-confirm"
                 defaultValue=""
                 placeholder="Confirm PIN"
                 onTextChanged={(change) => setPinConfirm(change.text)}
                 layout={{ height: fieldHeight, paddingHorizontal: 16 }}
-                style={{ background: colors.surface, cornerRadius: 14 }}
+                style={{ background: desktop ? colors.elevated : colors.surface, cornerRadius: 14 }}
               />
             ) : null}
             {pinError ? (
@@ -1015,50 +1032,52 @@ function PageBody({ page }: { page: SettingsPage }) {
                 library, watchlist, and settings.
               </Text>
             ) : null}
-            <PrimaryButton
-              label={
-                pinRequest?.mode === 'set'
-                  ? 'Save PIN'
-                  : pinRequest?.mode === 'remove'
-                    ? 'Remove PIN'
-                    : 'Confirm'
-              }
-              onPress={() => {
-                if (!pinRequest) return
-                if (!/^\d{4,6}$/.test(pin)) {
-                  triggerHaptic('error')
-                  setPinError('Enter a 4–6 digit PIN.')
-                  return
+            <ActionBar>
+              <PrimaryButton
+                label={
+                  pinRequest?.mode === 'set'
+                    ? 'Save PIN'
+                    : pinRequest?.mode === 'remove'
+                      ? 'Remove PIN'
+                      : 'Confirm'
                 }
-                if (pinRequest.mode === 'set') {
-                  if (pin !== pinConfirm) {
+                onPress={() => {
+                  if (!pinRequest) return
+                  if (!/^\d{4,6}$/.test(pin)) {
                     triggerHaptic('error')
-                    setPinError('The PINs do not match.')
+                    setPinError('Enter a 4–6 digit PIN.')
+                    return
+                  }
+                  if (pinRequest.mode === 'set') {
+                    if (pin !== pinConfirm) {
+                      triggerHaptic('error')
+                      setPinError('The PINs do not match.')
+                      return
+                    }
+                    triggerHaptic('success')
+                    applyFamilyChange({ ...pinRequest.change, familyPin: hashFamilyPin(pin) })
+                    setPinRequest(null)
+                    return
+                  }
+                  if (!verifyFamilyPin(pin, preferences.familyPin)) {
+                    triggerHaptic('error')
+                    setPinError('That PIN is incorrect.')
                     return
                   }
                   triggerHaptic('success')
-                  applyFamilyChange({ ...pinRequest.change, familyPin: hashFamilyPin(pin) })
+                  if (pinRequest.mode === 'change') {
+                    openPinSheet('set')
+                    return
+                  }
+                  if (pinRequest.mode === 'remove') {
+                    applyFamilyChange({ familyPin: '' })
+                  } else {
+                    applyFamilyChange(pinRequest.change)
+                  }
                   setPinRequest(null)
-                  return
-                }
-                if (!verifyFamilyPin(pin, preferences.familyPin)) {
-                  triggerHaptic('error')
-                  setPinError('That PIN is incorrect.')
-                  return
-                }
-                triggerHaptic('success')
-                if (pinRequest.mode === 'change') {
-                  openPinSheet('set')
-                  return
-                }
-                if (pinRequest.mode === 'remove') {
-                  applyFamilyChange({ familyPin: '' })
-                } else {
-                  applyFamilyChange(pinRequest.change)
-                }
-                setPinRequest(null)
-              }}
-            />
+                }}
+              />
+            </ActionBar>
           </View>
         </BottomSheet>
       </View>
@@ -1234,7 +1253,7 @@ function PageBody({ page }: { page: SettingsPage }) {
           scrollable={pickerOptions.length > 5}
           onClose={() => setMetadataPicker(null)}
         >
-          <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
+          <View layout={desktop ? { gap: metrics.groupGap } : { paddingBottom: 8 }}>
             {pickerOptions.map(([value, label]) => (
               <SheetRow
                 key={value}
@@ -1530,7 +1549,7 @@ function PlaybackSettings() {
             />
           ))
         ) : picker ? (
-          <View layout={{ paddingBottom: desktop ? 0 : 8 }}>
+          <View layout={desktop ? { gap: metrics.groupGap } : { paddingBottom: 8 }}>
             {languages.map((language) => (
               <SheetRow
                 key={language}

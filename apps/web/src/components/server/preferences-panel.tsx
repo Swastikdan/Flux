@@ -29,7 +29,7 @@ export function ServerPreferencesPanel({ section }: { section: ServerSection }) 
   if (isError || !data) {
     return (
       <div className="rounded-2xl bg-surface p-6 text-center text-sm text-muted">
-        Settings are only accessible when connecting from the machine running Flux.
+        Could not load server settings. They are only accessible on the server machine.
       </div>
     );
   }

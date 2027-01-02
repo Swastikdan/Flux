@@ -136,14 +136,14 @@ function SearchRoute() {
             autoFocus
             value={q}
             onChange={setQ}
-            aria-label="Search your films and shows"
+            aria-label="Search movies, TV shows, and people"
             fullWidth
           >
             <SearchField.Group className="h-11 rounded-full border-border/70 bg-surface-secondary/45 px-4">
               <SearchField.SearchIcon />
               <SearchField.Input
-                placeholder="Search your films and shows…"
-                aria-label="Search your films and shows"
+                placeholder="Search movies, TV shows, and people…"
+                aria-label="Search movies, TV shows, and people"
                 className="text-[14px]"
               />
               {isFetching ? (
@@ -169,7 +169,7 @@ function SearchRoute() {
             </>
           )}
           {continueRow && continueRow.items.length > 0 && (
-            <Row title="Jump back in" items={continueRow.items.slice(0, 8)} directPlay wide />
+            <Row title="Continue watching" items={continueRow.items.slice(0, 8)} directPlay wide />
           )}
           {recentRow && recentRow.items.length > 0 && (
             <Row
@@ -194,7 +194,7 @@ function SearchRoute() {
             <State
               icon={Compass}
               title="Search your library"
-              body="Type a title, an actor, or an episode name. Results appear as you type."
+              body="Type a title, episode, or person name."
             />
           )}
         </div>
@@ -206,7 +206,7 @@ function SearchRoute() {
         <State
           icon={Compass}
           title="No matches"
-          body={`Nothing in your library matches “${debounced}”. Try a title, genre or cast name.`}
+          body={`No matches for “${debounced}”. Try a title, genre, or person name.`}
         />
       )}
 
@@ -230,7 +230,7 @@ function SearchRoute() {
             )}
           </div>
 
-          <ResultSection title="Movies and series" count={titles.length}>
+          <ResultSection title="Movies and TV shows" count={titles.length}>
             {titles.map((item) => (
               <SearchResultCard key={`title-${item.id}`} item={item} />
             ))}

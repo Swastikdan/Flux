@@ -11,7 +11,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SecondaryButton, SegmentedControl } from '@/components/Buttons'
+import { ActionBar, SecondaryButton, SegmentedControl } from '@/components/Buttons'
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { SearchField } from '@/ui'
@@ -32,8 +32,9 @@ import {
 } from '@/local-library'
 import type { RootStackParamList } from '@/navigation'
 import { getTitle } from '@/data/catalog'
-import { fetchTmdbSeasonEpisodes, loadOnlineTitle, searchOnline } from '@/online'
+import { fetchTmdbSeasonEpisodes, loadOnlineTitle } from '@/online'
 import { useApp } from '@/state'
+import { useCatalogSearch } from '@/use-catalog-search'
 import { useColors } from '@/theme'
 
 type Stack = StackNavigationProp<RootStackParamList>
@@ -63,17 +64,20 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
   })
   const [episodeText, setEpisodeText] = useState('1')
   const [applyToFolder, setApplyToFolder] = useState(() => Boolean(local?.localFolder))
-  const [results, setResults] = useState<Title[]>([])
-  const [searching, setSearching] = useState(false)
+  const { catalog, settled } = useCatalogSearch(query, true, 'off', kind)
+  const results = settled && query.trim() ? catalog.data?.slice(0, 15) ?? [] : []
+  const searching = Boolean(query.trim()) && (!settled || catalog.isPending)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [matchError, setError] = useState('')
+  const error = matchError || (settled && query.trim() && catalog.isError
+    ? 'Could not reach TMDB. Check your connection and try again.'
+    : '')
   const { gestures: tabSwipeGestures, contentRef: tabContentRef } = useTabSwipe({
     tabs: IDENTIFY_KINDS,
     value: kind,
     onChange: (nextKind) => {
       triggerHaptic('selection')
       setKind(nextKind)
-      setResults([])
     },
     enabled: !busy,
   })
@@ -94,34 +98,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => {
-    const trimmed = query.trim()
-    if (!trimmed) {
-      setResults([])
-      setSearching(false)
-      return
-    }
-    let live = true
-    setSearching(true)
-    setError('')
-    const timer = setTimeout(() => {
-      void searchOnline(trimmed, kind)
-        .then((titles) => {
-          if (!live) return
-          setResults(titles.slice(0, 15))
-        })
-        .catch(() => {
-          if (live) setError('Could not reach TMDB. Check your connection and try again.')
-        })
-        .finally(() => {
-          if (live) setSearching(false)
-        })
-    }, 320)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [query, kind])
+  useEffect(() => setError(''), [query, kind])
 
   const choose = async (result: Title) => {
     if (!local || busy) return
@@ -195,7 +172,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
         <ScrollView
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={desktop}
         >
           <ScrollViewContent
             layout={{
@@ -230,10 +207,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
 
             <SegmentedControl
               value={kind}
-              onChange={(nextKind) => {
-                setKind(nextKind)
-                setResults([])
-              }}
+              onChange={setKind}
               options={[
                 { value: 'movie', label: 'Movie' },
                 { value: 'tv', label: 'TV show' },
@@ -308,15 +282,17 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
 
               {error ? <Notice message={error} /> : null}
               {local.tmdbId ? (
-                <SecondaryButton
-                  label="Remove match"
-                  disabled={busy}
-                  onPress={() => {
-                    triggerHaptic('medium')
-                    clearLocalMatch(local.id)
-                    navigation.goBack()
-                  }}
-                />
+                <ActionBar>
+                  <SecondaryButton
+                    label="Remove match"
+                    disabled={busy}
+                    onPress={() => {
+                      triggerHaptic('medium')
+                      clearLocalMatch(local.id)
+                      navigation.goBack()
+                    }}
+                  />
+                </ActionBar>
               ) : null}
 
               {busy ? (

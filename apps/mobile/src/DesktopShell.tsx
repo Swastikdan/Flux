@@ -25,13 +25,10 @@ import { anchorOf, type MenuAnchor } from '@/components/FloatingMenu'
 import { PlayUrlMenu } from '@/components/PlayUrlMenu'
 import { DesktopOverlayHost } from '@/components/DesktopOverlay'
 import { TabSwitcherContext, type AppTab } from '@/tab-context'
-import { HomeScreen } from '@/screens/HomeScreen'
 import { LibrariesScreen } from '@/screens/LibrariesScreen'
-import { SearchScreen } from '@/screens/SearchScreen'
-import { SettingsScreen } from '@/screens/SettingsScreen'
+import { TabPage } from '@/screens/TabPage'
 import { DownloadsScreen } from '@/screens/DownloadsScreen'
-import { useApp } from '@/state'
-import { directPlayerParams } from '@/direct-video'
+import { usePendingVideo } from '@/play-title'
 import home from '@/assets/icons/home.svg'
 import homeFilled from '@/assets/icons/home-filled.svg'
 import library from '@/assets/icons/library.svg'
@@ -218,7 +215,7 @@ function HeaderIconButton({
           justifyContent: 'center',
         }}
         style={{
-          cornerRadius: 10,
+          cornerRadius: 999,
           background: hovered ? hoverBg : 'transparent',
         }}
       >
@@ -396,13 +393,7 @@ export function DesktopFrame({
 
 export function DesktopTabs() {
   const { page, select } = useContext(DesktopContext)!
-  const { pendingVideoUrl, clearPendingVideoUrl } = useApp()
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
-  useEffect(() => {
-    if (!pendingVideoUrl) return
-    clearPendingVideoUrl()
-    navigation.push('Player', directPlayerParams(pendingVideoUrl))
-  }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
+  usePendingVideo()
 
   const activeTab: AppTab =
     page === 'home' || page === 'settings' || page === 'search' ? page : 'libraries'
@@ -416,20 +407,12 @@ export function DesktopTabs() {
   return (
     <DesktopFrame>
       <TabSwitcherContext.Provider value={{ activeTab, showTab }}>
-        {page === 'home' ? (
-          <HomeScreen />
-        ) : page === 'settings' ? (
-          <SettingsScreen />
-        ) : page === 'search' ? (
-          <SearchScreen />
-        ) : page === 'downloads' ? (
+        {page === 'downloads' ? (
           <DownloadsScreen onBack={() => select('settings')} />
-        ) : page === 'collections' ? (
-          <LibrariesScreen key="collections" initialTab="collections" mode="collections" />
-        ) : page === 'history' ? (
-          <LibrariesScreen key="history" initialTab="history" mode="history" />
+        ) : page === 'collections' || page === 'history' ? (
+          <LibrariesScreen key={page} initialTab={page} mode={page} />
         ) : (
-          <LibrariesScreen key="libraries" initialTab="all" mode="library" />
+          <TabPage tab={page} />
         )}
       </TabSwitcherContext.Provider>
     </DesktopFrame>

@@ -73,10 +73,19 @@ function DesktopHomeSkeleton({ heroOnly, resume }: { heroOnly: boolean; resume: 
               <SkeletonLine key={width} width={width} line={21} />
             ))}
           </View>
-          <View layout={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-            <SkeletonBlock width={118} height={44} radius={999} />
-            <SkeletonBlock width={122} height={44} radius={999} />
-            <SkeletonBlock width={44} height={44} radius={999} />
+          <View
+            layout={{
+              flexDirection: 'row',
+              gap: 4,
+              marginTop: 6,
+              overflow: 'hidden',
+              alignSelf: 'flex-start',
+            }}
+            style={{ cornerRadius: 999 }}
+          >
+            <SkeletonBlock width={118} height={44} radius={10} />
+            <SkeletonBlock width={122} height={44} radius={10} />
+            <SkeletonBlock width={44} height={44} radius={10} />
           </View>
         </View>
       </View>

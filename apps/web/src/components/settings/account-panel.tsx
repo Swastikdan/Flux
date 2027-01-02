@@ -42,7 +42,11 @@ export function AccountPanel({ admin }: { admin: boolean }) {
       setNewPassword("");
       window.location.reload();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not change the password.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not change your password. Check your current password and try again.",
+      );
     } finally {
       setBusy(false);
     }

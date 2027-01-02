@@ -28,8 +28,8 @@ object ServerApi {
         val value = raw.trim().trimEnd('/')
         if (value.isEmpty()) throw ServerError("Enter the server address.")
         val withScheme = if (Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE).containsMatchIn(value)) value else "https://$value"
-        val url = withScheme.toHttpUrlOrNull() ?: throw ServerError("That server address is not valid.")
-        if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw ServerError("Do not put credentials in the server address.")
+        val url = withScheme.toHttpUrlOrNull() ?: throw ServerError("Enter a valid address, like 192.168.1.20:8766.")
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw ServerError("Remove the username and password from the server address.")
         return url.newBuilder()
             .encodedPath("/")
             .query(null)
@@ -45,9 +45,9 @@ object ServerApi {
             call(Request.Builder().url("$address/api/server/status").build())
         } catch (error: SSLException) {
             val fingerprint = Http.peekCertificate("$address/api/server/status")
-            throw if (fingerprint != null) UntrustedServer(fingerprint) else ServerError("Could not reach the server.")
+            throw if (fingerprint != null) UntrustedServer(fingerprint) else ServerError("Could not connect securely to this server.")
         }
-        body.str("serverId") ?: throw ServerError("That address does not look like a Flux Server.")
+        body.str("serverId") ?: throw ServerError("No Flux Server answered at this address. Check the address and port.")
     }
 
     suspend fun pair(address: String, code: String?, username: String?, password: String?): ServerSession =
@@ -62,7 +62,7 @@ object ServerApi {
             val body = call(
                 Request.Builder().url("$address$path").post(payload.toString().toRequestBody(JSON)).build(),
             )
-            val token = body.str("token") ?: throw ServerError("The server returned an incomplete sign-in response.")
+            val token = body.str("token") ?: throw ServerError("Could not finish signing in. The server response was missing login details.")
             ServerSession(
                 address = address,
                 serverId = body.str("serverId") ?: serverId,
@@ -88,11 +88,11 @@ object ServerApi {
             val text = response.body.string()
             if (response.code == 401 && !request.url.encodedPath.startsWith("/api/auth/")) {
                 request.tag(ServerSession::class.java)?.let(onUnauthorized)
-                throw ServerError("The server session is no longer valid.", 401)
+                throw ServerError("Your sign-in expired. This server was removed—add it again to reconnect.", 401)
             }
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(text).str("error") }.getOrNull()
-                throw ServerError(message ?: "The server returned HTTP ${response.code}.", response.code)
+                throw ServerError(message ?: "The server returned an error (code ${response.code}).", response.code)
             }
             return runCatching { JSONObject(text) }.getOrElse { JSONObject() }
         }

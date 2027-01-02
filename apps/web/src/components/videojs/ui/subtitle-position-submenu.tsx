@@ -30,7 +30,7 @@ export function SubtitlePositionSubmenu({
     <Menu.Root {...props}>
       <Menu.Trigger className={menuTriggerClass}>
         <ChevronsUpDown size={16} className={menuGlyphClass} />
-        <span>Subtitle Position</span>
+        <span>Subtitle position</span>
         <span className={"ms-auto inline-flex min-w-0 items-center gap-1 ps-2"}>
           <span className={"max-w-24 truncate font-mono text-xs opacity-65"}>
             {formattedPosition}
@@ -42,7 +42,7 @@ export function SubtitlePositionSubmenu({
       <Menu.Content className={menuContentClass}>
         <Menu.Item className={menuBackItemClass}>
           <MenuChevron back />
-          <span>Subtitle Position</span>
+          <span>Subtitle position</span>
         </Menu.Item>
         <Menu.Separator
           className={

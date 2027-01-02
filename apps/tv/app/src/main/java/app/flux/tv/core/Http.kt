@@ -63,7 +63,7 @@ object Http {
         }
         // Never send a queued action with a replacement account's credentials.
         val owner = request.tag(ServerSession::class.java)
-        if (owner != null && owner.token != auth?.token) throw java.io.IOException("Server account changed.")
+        if (owner != null && owner.token != auth?.token) throw java.io.IOException("Your server account changed. Try again.")
         if (auth == null) return request
         return request.newBuilder().header("Authorization", "Bearer ${auth.token}").build()
     }

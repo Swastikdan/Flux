@@ -47,7 +47,7 @@ function PersonRoute() {
       <Page>
         <State
           title="Person not found"
-          body="This cast member is not part of your library anymore."
+          body="This person could not be found in your library."
         />
       </Page>
     );

@@ -1,4 +1,5 @@
-import { TextInput, View, type TextInputRef } from 'nitro-ui-renderer'
+import { FormInput } from '@/components/FormInput'
+import { View, type TextInputRef } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import closeIcon from '@/assets/icons/close.svg'
 import searchIcon from '@/assets/icons/search.svg'
@@ -38,7 +39,8 @@ export function SearchField({
       style={{ background: colors.surface, borderColor: colors.line, cornerRadius: 999 }}
     >
       <Icon source={searchIcon} size={iconSize} color={colors.muted} />
-      <TextInput
+      <FormInput
+        kind="search"
         ref={inputRef}
         placeholder={placeholder}
         onTextChanged={(change) => onChange(change.text)}

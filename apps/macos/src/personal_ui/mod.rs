@@ -94,9 +94,12 @@ impl TitleView {
             title: show.title.clone(),
             watch_caption: None,
             subtitle: if unwatched == 0 {
-                format!("{total} episodes · Watched")
+                format!("{total} episode{} · Watched", if total == 1 { "" } else { "s" })
             } else {
-                format!("{total} episodes · {unwatched} unwatched")
+                format!(
+                    "{total} episode{} · {unwatched} unwatched",
+                    if total == 1 { "" } else { "s" }
+                )
             },
             poster: show.poster.clone(),
             fraction: 0.0,
@@ -242,7 +245,7 @@ impl PlayerView {
         years: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let mut sorts = vec![(Sort::Title, "Title"), (Sort::Added, "Recently Added")];
+        let mut sorts = vec![(Sort::Title, "Title"), (Sort::Added, "Recently added")];
         if years {
             sorts.push((Sort::Year, "Year"));
         }

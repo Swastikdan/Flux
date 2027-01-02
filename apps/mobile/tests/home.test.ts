@@ -1,6 +1,7 @@
 import { expect, mock, spyOn, test } from 'bun:test'
 
 const openURL = mock(async (_url: string) => {})
+const openDesktopURL = mock(async (_url: string) => true)
 const openPreview = mock((_html: string, _options: string, onEvent: (event: string) => void) => onEvent('closed'))
 const isDesktopSupported = mock(() => false)
 mock.module('app-fluxstorage', () => ({
@@ -15,7 +16,7 @@ mock.module('app-fluxlibrary', () => ({
 }))
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'macos' } }))
 mock.module('nitro-ui-desktop', () => ({
-  DesktopShell: {},
+  DesktopShell: { openUrl: openDesktopURL },
   isDesktopSupported,
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
@@ -132,6 +133,7 @@ test('desktop trailers play inside the app', async () => {
   isDesktopSupported.mockReturnValueOnce(true)
   await expect(openTrailer('"><script>')).rejects.toThrow()
   expect(openURL).not.toHaveBeenCalled()
+  expect(openDesktopURL).not.toHaveBeenCalled()
 })
 
 test('Details requests all poster and backdrop languages without a three-image limit', async () => {
@@ -151,6 +153,38 @@ test('Details requests all poster and backdrop languages without a three-image l
     })
     expect(request.mock.calls[0]?.[0]).toBe('https://api.themoviedb.org/3/tv/53/images')
   } finally {
+    request.mockRestore()
+  }
+})
+
+test('hero, details and imperative loads share one fetch and scope ratings by region', async () => {
+  const { onlineTitleQuery, loadOnlineTitle, onlineId, setMetadataPreferences } = await import('@/online')
+  const { queryClient } = await import('@/query')
+  const id = onlineId('movie', 117)
+  const request = spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({
+      id: 117,
+      title: 'Fixture',
+      release_dates: { results: [
+        { iso_3166_1: 'US', release_dates: [{ certification: 'PG' }] },
+        { iso_3166_1: 'IN', release_dates: [{ certification: 'U' }] },
+      ] },
+    }),
+  )
+  try {
+    setMetadataPreferences('en-US', 'US', 'US')
+    const hero = onlineTitleQuery(id)
+    const [first, second] = await Promise.all([queryClient.fetchQuery(hero), loadOnlineTitle(id)])
+    expect(first?.certification).toBe('PG')
+    expect(first).toEqual(second)
+    expect(await loadOnlineTitle(id)).toEqual(first)
+    setMetadataPreferences('en-US', 'US', 'IN')
+    expect(onlineTitleQuery(id).queryKey).not.toEqual(hero.queryKey)
+    expect((await loadOnlineTitle(id))?.certification).toBe('U')
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(queryClient.getQueryData(hero.queryKey)?.certification).toBe('PG')
+  } finally {
+    setMetadataPreferences('en-US', 'US', 'US')
     request.mockRestore()
   }
 })

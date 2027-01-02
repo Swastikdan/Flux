@@ -48,7 +48,7 @@ async function probeServerOnce(raw: string, timeoutMs: number): Promise<ProbeRes
     return {
       ok: false,
       error:
-        "This page is served over HTTPS, so the browser blocks a plain HTTP server. Use a private-network HTTPS address, or open Flux directly over HTTP on the local network.",
+        "This page is served over HTTPS, so the browser blocks plain HTTP servers. Use the server’s HTTPS address, or open Flux over HTTP on your local network.",
     };
   }
 

@@ -1,8 +1,8 @@
 diff --git a/macos/HybridDesktopViewAttachment.swift b/macos/HybridDesktopViewAttachment.swift
-index 09d4a8a..588847b 100644
+index 09d4a8a4263b58cdc4af3b7835f9fbf5eb992e48..70f621caef5f29ab209860e9d942b1cc1f269213 100644
 --- a/macos/HybridDesktopViewAttachment.swift
 +++ b/macos/HybridDesktopViewAttachment.swift
-@@ -94,6 +94,95 @@ private final class DesktopMiddleClickRecognizer: NSGestureRecognizer {
+@@ -94,6 +94,121 @@ private final class DesktopMiddleClickRecognizer: NSGestureRecognizer {
    }
  }
  
@@ -24,6 +24,8 @@ index 09d4a8a..588847b 100644
 +  private let views = NSHashTable<DesktopInteractionView>.weakObjects()
 +  private var observers: [NSObjectProtocol] = []
 +  private var isUpdateScheduled = false
++  private var lastScrollTime: TimeInterval = 0
++  private var isScrolling = false
 +  private var lastEventTime: TimeInterval = -1
 +
 +  private init(window: NSWindow) {
@@ -33,11 +35,11 @@ index 09d4a8a..588847b 100644
 +    for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
 +      observers.append(center.addObserver(forName: name, object: nil, queue: nil, using: schedule))
 +    }
-+    // Scrolling moves a clip view's bounds.
++    // Scrolling moves a clip view's bounds on every frame.
 +    observers.append(
 +      center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: nil) { [weak self] note in
 +        guard let self, let clip = note.object as? NSClipView, clip.window === self.window else { return }
-+        self.scheduleUpdate()
++        self.waitForScrollEnd()
 +      })
 +  }
 +
@@ -53,6 +55,30 @@ index 09d4a8a..588847b 100644
 +  func remove(_ view: DesktopInteractionView) {
 +    views.remove(view)
 +    scheduleUpdate()
++  }
++
++  /// Keeps the current highlight until the content rests. The hit test asks the window server, and every change of
++  /// highlight renders, which costs frames when rows pass under the pointer.
++  private func waitForScrollEnd() {
++    lastScrollTime = ProcessInfo.processInfo.systemUptime
++    guard !isScrolling else { return }
++    isScrolling = true
++    checkScrollEnd(after: Self.scrollSettleTime)
++  }
++
++  private static let scrollSettleTime: TimeInterval = 0.1
++
++  private func checkScrollEnd(after delay: TimeInterval) {
++    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
++      guard let self else { return }
++      let remaining = self.lastScrollTime + Self.scrollSettleTime - ProcessInfo.processInfo.systemUptime
++      if remaining > 0.005 {
++        self.checkScrollEnd(after: remaining)
++      } else {
++        self.isScrolling = false
++        self.update()
++      }
++    }
 +  }
 +
 +  /// Looks again after the current turn, once layout and interaction flags have settled.
@@ -74,7 +100,7 @@ index 09d4a8a..588847b 100644
 +  }
 +
 +  private func update() {
-+    guard let window else { return }
++    guard !isScrolling, let window else { return }
 +    var hit: NSView?
 +    if NSApp.isActive, window.isVisible, let content = window.contentView,
 +       NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber {
@@ -98,7 +124,7 @@ index 09d4a8a..588847b 100644
  final class DesktopInteractionView: NSView, NSDraggingSource {
    weak var owner: HybridDesktopViewAttachment?
    private var trackingAreaRef: NSTrackingArea?
-@@ -114,12 +203,11 @@ final class DesktopInteractionView: NSView, NSDraggingSource {
+@@ -114,12 +229,11 @@ final class DesktopInteractionView: NSView, NSDraggingSource {
  
    override func updateTrackingAreas() {
      super.updateTrackingAreas()
@@ -114,7 +140,7 @@ index 09d4a8a..588847b 100644
        owner: self,
        userInfo: nil
      )
-@@ -127,30 +215,57 @@ final class DesktopInteractionView: NSView, NSDraggingSource {
+@@ -127,30 +241,57 @@ final class DesktopInteractionView: NSView, NSDraggingSource {
      trackingAreaRef = area
    }
  
@@ -178,7 +204,7 @@ index 09d4a8a..588847b 100644
      let pt = convert(event.locationInWindow, from: nil)
      owner?.emitPointerMove(x: Double(pt.x), y: Double(pt.y))
    }
-@@ -540,6 +655,8 @@ final class HybridDesktopViewAttachment: HybridNativeDesktopViewAttachmentSpec {
+@@ -540,6 +681,8 @@ final class HybridDesktopViewAttachment: HybridNativeDesktopViewAttachmentSpec {
    }
  
    func detach() throws {
