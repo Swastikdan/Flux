@@ -10,6 +10,7 @@ export const SettingsNavContext = createContext<{
 
 /** Pages opened from another page instead of the sidebar. */
 export const settingsParents: Partial<Record<SettingsPage, SettingsPage>> = {
+  appearance: 'general',
   homeLayout: 'general',
   scan: 'folders',
   storage: 'folders',

@@ -16,7 +16,7 @@ import { FluxLogo } from '@/components/Brand'
 import { Pressable } from '@/components/Pressable'
 import { Icon } from '@/components/Icon'
 import { Text } from '@/components/Text'
-import { alphaColor, gradient, palettes, rgba, useColors } from '@/theme'
+import { alphaColor, gradient, rgba, useColors } from '@/theme'
 import { tv, useDesktopInteraction, useDesktopMenu, useRemoteKeys } from '@/desktop'
 import { useViewSize } from '@/responsive'
 import type { RootStackParamList, SettingsPage } from '@/navigation'
@@ -141,8 +141,7 @@ function HeaderNavItem({
     tooltip: compact ? label : undefined,
     onHoverChange: (next) => setHovered(next),
   })
-  // Over hero artwork the header stays dark in both themes.
-  const { hover, tonal, elevated } = overlay ? palettes.dark : colors
+  const { hover, tonal, elevated } = colors
   const ink = overlay ? '#FFFFFF' : colors.ink
   const bg = active ? (hovered ? hover : tonal) : hovered ? (overlay ? hover : elevated) : 'transparent'
   const fg = active || hovered ? ink : alphaColor(ink, 0.82)

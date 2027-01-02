@@ -1,5 +1,5 @@
 import { Appearance } from 'nitro-ui-renderer'
-import { ColorContext, palettes, type ThemeMode } from '@/theme'
+import { ColorContext, isThemeId, themeColors, type ThemeId } from '@/theme'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import { isMacOS } from 'nitro-ui-desktop'
@@ -13,7 +13,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import { desktop, tv } from '@/desktop'
 import {
@@ -129,7 +128,7 @@ import { isWatchMood, isWatchStatus, type WatchMood, type WatchStatus } from '@/
 export type LibrarySource = 'all' | 'device' | 'server'
 
 export type Preferences = {
-  theme: ThemeMode
+  theme: ThemeId
   source: LibrarySource
   autoNext: boolean
   autoSubtitles: boolean
@@ -291,7 +290,7 @@ type AppState = {
 }
 
 const defaultPreferences: Preferences = {
-  theme: 'dark',
+  theme: 'flux',
   source: 'all',
   autoNext: true,
   autoSubtitles: true,
@@ -400,7 +399,8 @@ function normalizePreferences(value: unknown): Preferences {
   return {
     ...defaultPreferences,
     ...validated,
-    theme: saved.theme === 'light' || saved.theme === 'system' ? saved.theme : 'dark',
+    // Older versions saved light, dark or system here.
+    theme: isThemeId(saved.theme) ? saved.theme : 'flux',
     source: saved.source === 'device' || saved.source === 'server' ? saved.source : 'all',
     hapticStrength:
       saved.hapticStrength === 'light' || saved.hapticStrength === 'strong'
@@ -696,12 +696,6 @@ function mergeTitlesById(current: Title[], incoming: Title[]): Title[] {
   return Array.from(byId.values())
 }
 
-// Use the Appearance API already shipped in the Android framework so this stays OTA-compatible.
-function subscribeToAppearance(onChange: () => void) {
-  const subscription = Appearance.addOnColorSchemeChangedListener(onChange)
-  return () => subscription.remove()
-}
-
 export function AppProvider({ children }: PropsWithChildren) {
   const [preferences, setPreferences] = useState<Preferences>(() =>
     normalizePreferences(readJson<Partial<Preferences>>(KEYS.preferences, {})),
@@ -713,10 +707,11 @@ export function AppProvider({ children }: PropsWithChildren) {
       preferences.hapticFrequency,
     )
   }, [preferences.hapticsEnabled, preferences.hapticStrength, preferences.hapticFrequency])
+  const colors = useMemo(
+    () => themeColors(preferences.theme),
+    [preferences.theme],
+  )
   const [foreground, setForeground] = useState(isForeground)
-  const scheme = useSyncExternalStore(subscribeToAppearance, Appearance.getColorScheme)
-  const mode = useLabEnabled('lightMode') || desktop ? preferences.theme : 'dark'
-  const palette = palettes[mode === 'system' ? scheme : mode]
   const [online, setOnline] = useState(() => nativeLibrary().isOnline())
   const readPendingVideoUrl = useCallback((): string | null => {
     if (Platform.OS !== 'android') return null
@@ -949,10 +944,8 @@ export function AppProvider({ children }: PropsWithChildren) {
   pebblyRef.current = pebbly
 
   usePersistedJson(KEYS.preferences, preferences)
-  // Android can recreate the activity on a mode change. Save the choice first.
-  useEffect(() => {
-    Appearance.setColorScheme(mode === 'system' ? 'auto' : mode)
-  }, [mode])
+  // Keeps native menus, keyboards and window chrome dark on a light system.
+  useEffect(() => Appearance.setColorScheme('dark'), [])
   usePersistedJson(KEYS.progress, progress)
   usePersistedJson(KEYS.watchedEpisodes, watchedEpisodes)
   usePersistedJson(KEYS.watchlist, deviceWatchlist)
@@ -3442,7 +3435,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   return (
     <AppContext.Provider value={value}>
       <PlaybackProgressContext.Provider value={playbackProgress}>
-        <ColorContext.Provider value={palette}>{children}</ColorContext.Provider>
+        <ColorContext.Provider value={colors}>{children}</ColorContext.Provider>
       </PlaybackProgressContext.Provider>
     </AppContext.Provider>
   )

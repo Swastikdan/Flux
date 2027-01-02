@@ -38,8 +38,6 @@ export type RailItem = {
   episode?: number
   episodeInfo?: Episode
   episodeName?: string
-  /** Seconds left to watch. */
-  remaining?: number
 }
 
 type CellItem = RailItem & {
@@ -90,7 +88,7 @@ function WideCell({ item }: { item: CellItem }) {
   )
 }
 
-/** A wide card led by the episode, with what's left to watch. */
+/** A wide card led by the episode, with a ring for how much was watched. */
 export function ContinueCard({
   item,
   width,
@@ -117,7 +115,6 @@ export function ContinueCard({
       episode={episode ? { stillPath: episode.stillPath, obscured } : undefined}
       episodeName={item.episodeName}
       badge={item.episode ? `E${item.episode}` : undefined}
-      remaining={item.remaining}
       onPress={onPress}
       onLongPress={onLongPress}
     />
@@ -161,7 +158,6 @@ const equal = (before: { data: CellItem }, after: { data: CellItem }) => {
     a.season === b.season &&
     a.episode === b.episode &&
     a.episodeName === b.episodeName &&
-    a.remaining === b.remaining &&
     a.episodeInfo?.id === b.episodeInfo?.id &&
     a.episodeInfo?.stillPath === b.episodeInfo?.stillPath &&
     a.cardWidth === b.cardWidth

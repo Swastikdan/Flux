@@ -13,6 +13,7 @@ import { ArtworkImage } from '@/components/ArtworkImage'
 import { useApp } from '@/state'
 import { watchStatusOption } from '@/watchlist'
 import { Icon } from '@/components/Icon'
+import { PROGRESS_CHIP_SIZE, ProgressChip } from '@/components/ProgressRing'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -145,8 +146,8 @@ export function Poster({
         <View
           layout={{
             position: 'absolute',
-            bottom: progress !== undefined && progress > 0 ? 10 : 6,
-            right: 6,
+            bottom: progress ? 6 + (PROGRESS_CHIP_SIZE - 20) / 2 : 6,
+            right: progress ? 10 + PROGRESS_CHIP_SIZE : 6,
             maxWidth: '88%',
             height: 20,
             paddingHorizontal: 7,
@@ -174,15 +175,9 @@ export function Poster({
           </Text>
         </View>
       ) : null}
-      {progress !== undefined && progress > 0 ? (
-        <View
-          layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }}
-          style={{ background: 'rgba(0,0,0,0.65)' }}
-        >
-          <View
-            layout={{ height: 4, width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
-            style={{ background: '#FFFFFF' }}
-          />
+      {progress ? (
+        <View layout={{ position: 'absolute', right: 6, bottom: 6 }}>
+          <ProgressChip value={progress} />
         </View>
       ) : null}
     </View>

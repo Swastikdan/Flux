@@ -1,60 +1,46 @@
 import { View } from 'nitro-ui-renderer'
-import monitorIcon from '@/assets/icons/monitor.svg'
-import moonIcon from '@/assets/icons/moon.svg'
-import sunIcon from '@/assets/icons/sun.svg'
-import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { SettingsSection } from '@/components/Settings'
 import { Text } from '@/components/Text'
+import { desktop } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import { useApp } from '@/state'
-import { palettes, useColors, type ThemeMode } from '@/theme'
+import { themeColors, themes, useColors, type ThemeId } from '@/theme'
 
-const modes = [
-  { value: 'light', label: 'Light', icon: sunIcon },
-  { value: 'dark', label: 'Dark', icon: moonIcon },
-  { value: 'system', label: 'System', icon: monitorIcon },
-] as const
+const ROW = 4
+const ids = Object.keys(themes) as ThemeId[]
+const rows = Array.from({ length: Math.ceil(ids.length / ROW) }, (_, row) =>
+  Array.from({ length: ROW }, (_, column) => ids[row * ROW + column]),
+)
 
-/** Theme choice for the wide settings pages. */
 export function AppearancePicker() {
   return (
-    <View layout={{ flexDirection: 'row', gap: 10 }}>
-      {modes.map((mode) => (
-        <ThemeTile key={mode.value} {...mode} />
-      ))}
-    </View>
-  )
-}
-
-function Window({ mode }: { mode: 'light' | 'dark' }) {
-  const colors = palettes[mode]
-  return (
-    <View layout={{ flex: 1, padding: 10, gap: 6 }} style={{ background: colors.canvas }}>
-      <View layout={{ width: 34, height: 5 }} style={{ background: colors.muted, cornerRadius: 3 }} />
-      <View layout={{ flex: 1 }} style={{ background: colors.hover, cornerRadius: 5 }} />
-      <View layout={{ flexDirection: 'row', gap: 5 }}>
-        {[0, 1].map((card) => (
-          <View
-            key={card}
-            layout={{ flex: 1, height: 22 }}
-            style={{ background: colors.tonal, cornerRadius: 4 }}
-          />
+    <SettingsSection title="Theme">
+      <View layout={{ gap: 10 }}>
+        {rows.map((row) => (
+          <View key={row[0]} layout={{ flexDirection: 'row', gap: desktop ? 10 : 8 }}>
+            {row.map((id, column) =>
+              // An empty slot keeps the last row's tiles the same width as the others.
+              id ? <ThemeTile key={id} id={id} /> : <View key={column} layout={{ flex: 1, minWidth: 0 }} />,
+            )}
+          </View>
         ))}
       </View>
-    </View>
+    </SettingsSection>
   )
 }
 
-function ThemeTile({ value, label, icon }: { value: ThemeMode; label: string; icon: typeof sunIcon }) {
+function ThemeTile({ id }: { id: ThemeId }) {
   const colors = useColors()
   const { preferences, setPreference } = useApp()
-  const selected = preferences.theme === value
+  const selected = preferences.theme === id
+  const preview = themeColors(id)
   return (
     <View layout={{ flex: 1, minWidth: 0 }}>
       <Pressable
-        onPress={() => setPreference('theme', value)}
+        onPress={() => setPreference('theme', id)}
         haptic="selection"
-        layout={{ padding: 6, gap: 8, borderWidth: 1.5 }}
+        layout={{ padding: 4, gap: 6, paddingBottom: 8, borderWidth: 1.5 }}
         style={{
           background: selected ? colors.elevated : colors.surface,
           borderColor: selected ? colors.ink : 'transparent',
@@ -62,32 +48,30 @@ function ThemeTile({ value, label, icon }: { value: ThemeMode; label: string; ic
         }}
       >
         <View
-          layout={{ height: 160, flexDirection: 'row', overflow: 'hidden' }}
-          style={{ cornerRadius: 14 }}
+          layout={{ height: desktop ? 112 : 84, padding: 8, gap: 5, overflow: 'hidden' }}
+          style={{ background: preview.canvas, cornerRadius: 14 }}
         >
-          {value === 'system' ? (
-            <>
-              <Window mode="light" />
-              <Window mode="dark" />
-            </>
-          ) : (
-            <Window mode={value} />
-          )}
+          <View layout={{ flex: 1 }} style={{ background: preview.tonal, cornerRadius: 5 }} />
+          <View layout={{ flexDirection: 'row', gap: 4 }}>
+            {[0, 1, 2].map((card) => (
+              <View
+                key={card}
+                layout={{ flex: 1, height: desktop ? 26 : 18 }}
+                style={{ background: preview.elevated, cornerRadius: 3 }}
+              />
+            ))}
+          </View>
+          <View layout={{ width: '60%', height: 6 }} style={{ background: preview.brand, cornerRadius: 3 }} />
         </View>
-        <View
-          layout={{
-            height: 24,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 7,
-          }}
+        <Text
+          weight={selected ? 'bold' : 'medium'}
+          fontSize={desktop ? 13 : 12}
+          textAlign="center"
+          numberOfLines={1}
+          color={selected ? colors.ink : colors.muted}
         >
-          <Icon source={icon} size={15} color={selected ? colors.ink : colors.muted} />
-          <Text weight="medium" fontSize={13} color={selected ? colors.ink : colors.muted}>
-            {label}
-          </Text>
-        </View>
+          {themes[id].label}
+        </Text>
       </Pressable>
     </View>
   )

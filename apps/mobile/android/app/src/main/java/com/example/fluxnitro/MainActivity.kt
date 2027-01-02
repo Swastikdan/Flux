@@ -1,5 +1,6 @@
 package com.example.fluxnitro
 
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -84,15 +85,12 @@ class MainActivity : NitroActivity(), PlaybackHost, VideoAccessHost {
   }
 
   override fun attachBaseContext(base: Context) {
-    val themeMode = HybridFluxStorage.savedTheme()
-    val nightMode = when (themeMode) {
-      "light" -> AppCompatDelegate.MODE_NIGHT_NO
-      "system" -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-      else -> AppCompatDelegate.MODE_NIGHT_YES
-    }
-    AppCompatDelegate.setDefaultNightMode(nightMode)
+    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
     super.attachBaseContext(base)
-    HybridFluxStorage.syncSystemTheme(themeMode)
+    // Android remembers this per app, so it also replaces a light choice made in an older version.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      getSystemService(UiModeManager::class.java).setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

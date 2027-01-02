@@ -16,7 +16,6 @@ export function resumeItem(title: Title, entry: Progress, hideEpisodeName: boole
         ? `Movie · ${title.year}`
         : 'Movie',
     progress: ratio,
-    remaining: ratio < 0.95 ? duration - position : undefined,
     episodeName: name,
     action: 'play',
     season,

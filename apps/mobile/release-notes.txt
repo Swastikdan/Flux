@@ -1,2 +1,4 @@
-This Mac release adds smaller updates for interface changes and fixes. With Auto update on, Flux downloads them in the background and applies them the next time you open the app.
-If an update fails to start, Flux restores the previous interface on the next launch.
+On Mac, Flux now opens in the middle of the screen in a larger window, and remembers the size you choose.
+Pick from seven dark themes in Settings, each with its own accent colour. Light mode has been removed.
+Progress rings replace the bars and time labels on posters and episodes, long titles scroll when you point at them, and spoiler blur covers the whole image.
+Dropdown menus, library controls and the Pebbly page have been tidied up.

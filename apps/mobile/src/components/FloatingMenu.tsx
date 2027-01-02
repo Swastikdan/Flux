@@ -1,4 +1,4 @@
-import { desktop, useDesktopInteraction, ESCAPE } from '@/desktop'
+import { desktop, tv, useDesktopInteraction, ESCAPE } from '@/desktop'
 import { metrics } from '@/layout-metrics'
 import {
   AnimationCurve,
@@ -200,7 +200,8 @@ function FloatingMenuPanel({
   const viewport = maxAvailable - padding
   const resolvedHeight = needed ? Math.min(measured.contentHeight, viewport) : undefined
   const overflow = measured.contentHeight - viewport
-  const showBar = persistentScrollBar && overflow > 1
+  // The Mac uses its own draggable scroll bar instead.
+  const showBar = persistentScrollBar && (tv || !desktop) && overflow > 1
   const track = viewport - 16
   const thumb = showBar ? Math.max(22, (track * viewport) / measured.contentHeight) : 0
 
@@ -244,27 +245,25 @@ function FloatingMenuPanel({
           opacity: measured.ready ? 1 : 0,
         }}
       >
-        <ScrollView
-          layout={{
-            flex: 0,
-            width: '100%',
-            height: resolvedHeight,
-            maxHeight: viewport,
-          }}
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={desktop && overflow > 1}
-          onScroll={showBar ? (event) => setScrollY(Math.round(event.contentOffset.y)) : undefined}
+        {/* Rounds the visible part of the list, so rows are cut to the same shape at every scroll position. */}
+        <View
+          layout={{ width: '100%', height: resolvedHeight, maxHeight: viewport, overflow: 'hidden' }}
+          style={{ cornerRadius: desktop ? 14 : 16 }}
         >
-          <ScrollViewContent layout={{ width: '100%' }}>
-            <View
-              ref={contentRef}
-              layout={{ width: '100%', overflow: 'hidden', gap: metrics.groupGap }}
-              style={{ cornerRadius: desktop ? 14 : 16 }}
-            >
-              <InDropdown.Provider value={desktop}>{children}</InDropdown.Provider>
-            </View>
-          </ScrollViewContent>
-        </ScrollView>
+          <ScrollView
+            layout={{ flex: resolvedHeight ? 1 : 0, width: '100%' }}
+            contentInsetAdjustmentBehavior="never"
+            showsVerticalScrollIndicator={desktop && !showBar && overflow > 1}
+            showsHorizontalScrollIndicator={false}
+            onScroll={showBar ? (event) => setScrollY(Math.round(event.contentOffset.y)) : undefined}
+          >
+            <ScrollViewContent layout={{ width: '100%' }}>
+              <View ref={contentRef} layout={{ width: '100%', gap: metrics.groupGap }}>
+                <InDropdown.Provider value={desktop}>{children}</InDropdown.Provider>
+              </View>
+            </ScrollViewContent>
+          </ScrollView>
+        </View>
         {showBar ? (
           <View
             isUserInteractionEnabled={false}

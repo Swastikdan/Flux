@@ -31,7 +31,7 @@ import { Pressable } from '@/components/Pressable'
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { PageHeader } from '@/components/Screen'
 import { SettingsGroup } from '@/components/Settings'
-import { SwipeTabBar, type SwipeTabOption, useTabSwipe } from '@/components/SwipeTabs'
+import { SwipeTabBar, type SwipeTabOption, tabStripHeight, useTabSwipe } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { getTitle, type Title } from '@/data/catalog'
@@ -125,13 +125,13 @@ function DesktopToolbarButton({
         enforceMinSize={false}
         pressScale={0.97}
         layout={{
-          height: 32,
+          height: tabStripHeight,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 6,
           paddingHorizontal: label ? 12 : 0,
-          width: label ? undefined : 32,
+          width: label ? undefined : tabStripHeight,
           borderWidth: metrics.hairline,
         }}
         style={{
@@ -483,6 +483,7 @@ export function LibrariesScreen({
                 layout={{
                   flexDirection: 'row',
                   alignItems: 'center',
+                  height: tabStripHeight,
                   padding: 3,
                   gap: 2,
                 }}
@@ -498,8 +499,8 @@ export function LibrariesScreen({
                     enforceMinSize={false}
                     pressScale={0.95}
                     layout={{
-                      width: 28,
-                      height: 26,
+                      width: 32,
+                      height: '100%',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}

@@ -30,6 +30,8 @@ export const pageGutter = desktop ? desktopGutter : metrics.gutter
 
 /** macOS virtual key code; the event's `key` is an unprintable control character. */
 export const ESCAPE = 53
+const LEFT_ARROW = 123
+const RIGHT_ARROW = 124
 
 export type RemoteKey =
   | 'up'
@@ -90,6 +92,37 @@ export const useDesktopInteraction = tv ? useRemoteInteraction : usePointerInter
 export function usePlayerPointer(frame: RefObject<ViewRef | null>, reveal: () => void) {
   const empty = useRef(null)
   useDesktopInteraction(desktop ? frame : empty, { onPointerMove: reveal })
+}
+
+/** Steps through a full-window gallery with the arrow keys or a two-finger swipe on a Mac. Escape closes it. */
+export function useGalleryKeys(
+  target: RefObject<ViewRef | null>,
+  onStep: (direction: -1 | 1) => void,
+  onClose: () => void,
+) {
+  const empty = useRef(null)
+  const latest = useRef(onStep)
+  latest.current = onStep
+  const keyboard = usePointerInteraction(mac ? target : empty, {
+    focusable: true,
+    showsFocusRing: false,
+    onKeyDown: ({ code }) => {
+      if (code === LEFT_ARROW) onStep(-1)
+      else if (code === RIGHT_ARROW) onStep(1)
+      else if (code === ESCAPE) onClose()
+      else return false
+      return true
+    },
+  })
+  useEffect(() => {
+    if (!mac) return
+    keyboard.current?.focus()
+    FluxStorage.setRemoteListener((key) => {
+      latest.current(key === 'left' ? -1 : 1)
+      return true
+    })
+    return () => FluxStorage.setRemoteListener(undefined)
+  }, [keyboard])
 }
 
 export function useSecondaryClick(action?: () => void) {

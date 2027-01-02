@@ -33,7 +33,7 @@ import { Text } from '@/components/Text'
 import { triggerHaptic } from '@/haptics'
 import { SheetDockContext } from '@/sheet-dock'
 import { tabBarHeight, tabBarScale, TabSwitcherContext, type AppTab } from '@/tab-context'
-import { palettes, useColors } from '@/theme'
+import { useColors } from '@/theme'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -65,7 +65,7 @@ const ACTIVE_TAB_WEIGHT = 2
 const BASE_DOCK_WIDTH = 316
 const MAX_DOCK_WIDTH = Math.round(BASE_DOCK_WIDTH * tabBarScale)
 const PILL_WIDTH = Math.round(122 * tabBarScale)
-const darkDock = { surface: '#272727', pill: '#F4F4F4', ink: '#141414', muted: '#BCBCBC' }
+const dockColors = { surface: '#272727', muted: '#BCBCBC' }
 
 const BottomTabDock = memo(function BottomTabDock({
   activeTab,
@@ -79,9 +79,6 @@ const BottomTabDock = memo(function BottomTabDock({
   onSelect: (tab: Tab) => void
 }) {
   const colors = useColors()
-  const dockColors = colors === palettes.light
-    ? { surface: colors.surface, pill: colors.brand, ink: colors.onBrand, muted: colors.muted }
-    : darkDock
   const dockRef = useRef<ViewRef>(null)
   const motionAllowed = useContext(MotionAllowed)
   const controller = useRootContext()
@@ -212,7 +209,7 @@ const BottomTabDock = memo(function BottomTabDock({
             width: PILL_WIDTH,
             height: pillHeight,
           }}
-          style={{ background: dockColors.pill, cornerRadius: 999, opacity: 0 }}
+          style={{ background: colors.brand, cornerRadius: 999, opacity: 0 }}
         />
         {tabs.map((entry) => {
           const active = activeTab === entry.key
@@ -236,7 +233,7 @@ const BottomTabDock = memo(function BottomTabDock({
               <Icon
                 source={active ? entry.activeIcon : entry.icon}
                 size={Math.round(18 * tabBarScale)}
-                color={active ? dockColors.ink : dockColors.muted}
+                color={active ? colors.onBrand : dockColors.muted}
               />
               {active ? (
                 <View ref={labelRef} isUserInteractionEnabled={false}>
@@ -244,7 +241,7 @@ const BottomTabDock = memo(function BottomTabDock({
                     weight="medium"
                     fontSize={Math.round(12 * labelScale)}
                     lineHeight={Math.round(16 * labelScale)}
-                    color={dockColors.ink}
+                    color={colors.onBrand}
                     numberOfLines={1}
                   >
                     {entry.label}

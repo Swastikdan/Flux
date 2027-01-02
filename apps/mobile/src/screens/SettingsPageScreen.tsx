@@ -31,9 +31,9 @@ import libraryIcon from '@/assets/icons/library.svg'
 import moreIcon from '@/assets/icons/more.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
+import { AppearancePicker } from '@/components/AppearancePicker'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { FormInput } from '@/components/FormInput'
-import { AppearancePicker } from '@/components/AppearancePicker'
 import { HapticsSettings } from '@/components/HapticsSettings'
 import { labNames, updateLabs, useLabs } from '@/labs'
 import { ActionBar, Button, Chip, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
@@ -91,6 +91,7 @@ type Stack = StackNavigationProp<RootStackParamList>
 
 const titles: Record<SettingsPage, string> = {
   general: 'General',
+  appearance: 'Appearance',
   labs: 'Labs',
   homeLayout: 'Customize Home',
   playback: 'Playback',
@@ -864,6 +865,14 @@ function PageBody({ page }: { page: SettingsPage }) {
   if (page === 'recovery') return <LibraryRecoveryScreen embedded />
   if (page === 'server') return <ServerConnectScreen embedded />
   if (page === 'labs') return <LabsSettings />
+  if (page === 'appearance')
+    return split ? (
+      <GeneralSettings />
+    ) : (
+      <SettingsScroll>
+        <AppearancePicker />
+      </SettingsScroll>
+    )
   if (page === 'homeLayout') return split ? <GeneralSettings /> : <HomeLayoutSettings />
   if (page === 'playback') return <PlaybackSettings />
 
@@ -1339,11 +1348,7 @@ function GeneralSettings() {
   return (
     <View layout={{ flex: 1 }}>
       <SettingsScroll>
-            {desktop || labFlags.lightMode ? (
-              <SettingsSection title="Appearance">
-                <AppearancePicker />
-              </SettingsSection>
-            ) : null}
+            <AppearancePicker />
             <SettingsSection title="Library">
               <SettingsGroup>
                 {preferences.connected ? (
