@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Fix unsigned macOS builds, Android installs, server connections, codecs, missing titles, and ports.
 group: Help
 order: 12
-lede: Start with the symptom. Most problems come from Gatekeeper, a missing certificate, or a codec the device cannot decode.
+lede: Start with the symptom. Check Gatekeeper, server certificates, and codec support first.
 ---
 
 ## macOS blocks Flux

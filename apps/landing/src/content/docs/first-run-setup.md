@@ -17,6 +17,6 @@ lede: The first-run page creates the owner account and starts your first library
 
 ## Open the web app
 
-The browser library is the same build that ships with the server. Do not open `web/` through a separate static server; the API and UI must share an origin.
+The web app ships with the server. Do not serve `web/` from a separate host, because the API and UI must share an address.
 
 To watch on another device, continue with [Pair a device](/docs/pair-a-device).

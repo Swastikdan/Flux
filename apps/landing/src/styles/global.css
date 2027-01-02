@@ -109,6 +109,22 @@ svg {
   border-bottom: 1px solid var(--line);
 }
 
+.site-header.is-overlay {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  border-bottom: 0;
+}
+
+.site-header.is-overlay .shell,
+.site-footer.is-wide .shell {
+  width: min(1312px, 100% - 2 * var(--gutter-page));
+}
+
+.site-header.is-overlay nav a {
+  color: var(--text);
+}
+
 .header-inner {
   min-height: 64px;
   display: flex;
@@ -149,185 +165,6 @@ svg {
 .site-header nav a:hover,
 .site-footer nav a:hover {
   color: var(--text);
-}
-
-/* Hero */
-
-.hero {
-  padding: clamp(76px, 7vw, 112px) var(--gutter) clamp(190px, 17vw, 300px);
-  background: url("/nightfall.webp") center / 100% 100% no-repeat;
-  text-align: center;
-  font-family: var(--font);
-}
-
-.hero h1 {
-  max-width: 12em;
-  margin-inline: auto;
-  font-size: clamp(2rem, 7vw, 4.75rem);
-  line-height: 1.06;
-  letter-spacing: -0.055em;
-}
-
-.hero p {
-  max-width: 56ch;
-  margin: 22px auto 32px;
-  color: #c1c9da;
-  font-size: clamp(16px, 1.4vw, 18px);
-  line-height: 1.6;
-  text-wrap: balance;
-}
-
-.cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border-radius: var(--radius);
-  background: #285fe5;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
-  color: #fff;
-  padding: 14px 21px;
-  font-size: 15px;
-  font-weight: 550;
-  letter-spacing: -0.015em;
-  transition: background-color 150ms ease;
-}
-
-.cta:hover {
-  background: var(--accent);
-}
-
-/* Downloads */
-
-.downloads {
-  width: min(820px, var(--shell));
-  margin-inline: auto;
-  padding: 48px 0 104px;
-}
-
-.section-head {
-  margin-bottom: 44px;
-  text-align: center;
-}
-
-.section-head h2 {
-  font-size: clamp(1.8rem, 3.6vw, 2.6rem);
-  letter-spacing: -0.04em;
-}
-
-.section-head p {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.group + .group {
-  margin-top: 36px;
-}
-
-.group h3 {
-  margin-bottom: 12px;
-  font-size: 17px;
-  letter-spacing: -0.02em;
-}
-
-.group-note {
-  margin: 10px 1px 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.group-note a {
-  color: var(--body);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--line-strong);
-}
-
-.group-note a:hover {
-  color: var(--text);
-  text-decoration-color: currentColor;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.grid > :first-child:nth-last-child(3) {
-  grid-column: 1 / -1;
-}
-
-.card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 76px;
-  padding: 14px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    transform 160ms ease;
-}
-
-a.card:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-hover);
-  transform: translateY(-1px);
-}
-
-a.card:active {
-  transform: translateY(0);
-}
-
-.card-name {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 16px;
-  font-weight: 550;
-  letter-spacing: -0.01em;
-}
-
-.card small {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.card-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.card-action svg {
-  opacity: 0.75;
-}
-
-a.card:hover .card-action {
-  color: var(--text);
-}
-
-.soon {
-  border-style: dashed;
-  border-color: rgb(255 255 255 / 0.1);
-  background: transparent;
-  color: #c9c9c9;
-}
-
-.soon small {
-  color: var(--muted);
 }
 
 /* Guide */
@@ -686,36 +523,6 @@ a.card:hover .card-action {
 }
 
 @media (max-width: 640px) {
-  .hero {
-    padding: 64px var(--gutter) 180px;
-    background-size: 145% 100%;
-  }
-
-  .hero h1 {
-    font-size: clamp(1.85rem, 8.9vw, 3rem);
-  }
-
-  .cta {
-    width: min(100%, 260px);
-  }
-
-  .downloads {
-    padding: 48px 0 72px;
-  }
-
-  .section-head {
-    margin-bottom: 32px;
-  }
-
-  .grid {
-    grid-template-columns: 1fr;
-  }
-
-  .card {
-    min-height: 68px;
-    padding: 14px 16px;
-  }
-
   .guide {
     padding: 32px 0 64px;
   }
@@ -738,11 +545,6 @@ a.card:hover .card-action {
 
   .header-inner {
     gap: 12px;
-  }
-
-  .card small,
-  .card-action {
-    font-size: 12px;
   }
 }
 

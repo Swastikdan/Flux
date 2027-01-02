@@ -4,9 +4,11 @@ import "../styles/global.css";
 interface Props {
   title: string;
   description: string;
+  /** Lay the header over the first section instead of above it. */
+  overlayHeader?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, overlayHeader = false } = Astro.props;
 const repo = "https://github.com/Swastikdan/Flux";
 const releases = `${repo}/releases`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -30,7 +32,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="site-header">
+    <header class:list={["site-header", { "is-overlay": overlayHeader }]}>
       <div class="shell header-inner">
         <a class="brand" href="/"
           ><img class="mark" src="/mark.svg" width="26" height="26" alt="" />Flux</a
@@ -45,12 +47,13 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <main id="main">
       <slot />
     </main>
-    <footer class="site-footer">
+    <footer class:list={["site-footer", { "is-wide": overlayHeader }]}>
       <div class="shell footer-inner">
         <nav aria-label="Footer">
-          <a href="/docs">Guide</a>
+          <a href="/docs">Docs</a>
           <a href={releases}>Releases</a>
         </nav>
+        <slot name="credits" />
       </div>
     </footer>
   </body>
