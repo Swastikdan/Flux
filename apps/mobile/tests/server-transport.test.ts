@@ -3,7 +3,12 @@ import { expect, mock, test } from 'bun:test'
 let answer: () => Promise<string> = async () => '{}'
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'macos' } }))
 mock.module('@/desktop', () => ({ desktop: true }))
-mock.module('@/server/session', () => ({}))
+mock.module('@/server/session', () => ({
+  getServerSession: () => null,
+  setServerSession: () => {},
+  saveServerSession: async () => {},
+  clearServerSession: async () => {},
+}))
 mock.module('@/local-library', () => ({
   nativeLibrary: () => ({ requestServer: () => answer() }),
 }))
