@@ -1,1 +1,2 @@
 Fixed menus and dialogs closing the app on Android 11 and earlier. Libraries now have their own scan settings.
+Passwords and family PINs are masked. Switching sign-in methods keeps each field separate. Forms stay scrollable above the keyboard, player controls clear screen cutouts, and tabs respond as you press them.

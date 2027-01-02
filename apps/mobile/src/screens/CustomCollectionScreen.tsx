@@ -4,6 +4,7 @@ import {
   ScrollViewContent,
   TextInput,
   View,
+  useKeyboardInset,
   useSafeAreaInsets,
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -37,6 +38,7 @@ export function CustomCollectionScreen({
   const navigation = useNavigation<Stack>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const {
     customCollections,
     collectionsSynced,
@@ -108,7 +110,7 @@ export function CustomCollectionScreen({
           layout={{
             paddingHorizontal: pageGutter,
             paddingTop: 4,
-            paddingBottom: insets.bottom + 28,
+            paddingBottom: insets.bottom + keyboardInset + 28,
             gap: 12,
           }}
         >
@@ -299,7 +301,7 @@ export function CustomCollectionScreen({
         </ScrollViewContent>
       </ScrollView>
 
-      <BottomSheet open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
+      <BottomSheet form open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
           <View
             layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}

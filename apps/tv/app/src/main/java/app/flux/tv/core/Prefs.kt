@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Online: TMDB + web player. Server: paired Flux Servers only. Hybrid: servers first, then online. */
-enum class AppMode(val label: String) { ONLINE("Online"), SERVER("Server"), HYBRID("Hybrid") }
+enum class AppMode(val label: String) { ONLINE("Online"), SERVER("Flux Server"), HYBRID("Server + Online") }
 
 data class ServerSession(
     val address: String,

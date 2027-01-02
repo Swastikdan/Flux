@@ -104,7 +104,7 @@ export function MatchesPanel() {
       {isLoading && !data && <PageLoader />}
       {isError && (
         <SettingsNote tone="danger">
-          Could not load matches. Administrative tools work only on the machine running Flux.
+          Could not load matches. Admin tools only work on the server machine.
         </SettingsNote>
       )}
       {!isLoading && !isError && (
@@ -162,7 +162,7 @@ export function MatchesPanel() {
                 onPress={() => setOpen(entry)}
                 className="shrink-0"
               >
-                {entry.matchStatus === "matched" ? "Remap" : "Fix match"}
+                {entry.matchStatus === "matched" ? "Change match" : "Fix match"}
               </Button>
             </div>
           ))}
@@ -269,8 +269,8 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
         {entry.matchStatus === "matched" && (
           <p>
             Currently matched to <span className="text-foreground">{entry.name}</span>
-            {entry.tmdbId ? ` (TMDB ${entry.tmdbId})` : ""}. Choosing another result replaces and
-            locks it.
+            {entry.tmdbId ? ` (TMDB ${entry.tmdbId})` : ""}. Choosing another result replaces it
+            and prevents automatic rescans from changing it.
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -291,7 +291,7 @@ function FixMatch({ entry, onDone }: { entry: ReviewEntry; onDone: () => void })
               onPress={() => apply.mutate({ tmdbId: entry.tmdbId! })}
             >
               <Check size={13} />
-              Correct
+              Confirm match
             </Button>
           )}
         </div>

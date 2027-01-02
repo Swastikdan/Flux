@@ -4,10 +4,8 @@ import { nativeLibrary } from '@/local-library'
 import { normalizeServerAddress } from '@flux/api-client/contracts/connection'
 import { probeServer } from '@/server/transport'
 import { BottomSheet } from '@/components/BottomSheet'
-import {
-  TextInput,
-  View,
-} from 'nitro-ui-renderer'
+import { FormInput } from '@/components/FormInput'
+import { View } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useState } from 'react'
 import serverIcon from '@/assets/icons/server-stack.svg'
@@ -250,6 +248,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
               <View layout={{ gap: 16 }}>
                 <Field
                   key={selectedAddress}
+                  kind="url"
                   label="Server address"
                   placeholder="https://192.168.1.20:8766"
                   value={address}
@@ -269,6 +268,7 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
                 {auth === 'pairing' ? (
                   <>
                     <Field
+                      kind="number"
                       label="Pairing code"
                       placeholder="123456"
                       value={code}
@@ -281,12 +281,14 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
                 ) : (
                   <>
                     <Field
+                      kind="username"
                       label="Username"
                       placeholder="owner"
                       value={username}
                       onChange={setUsername}
                     />
                     <Field
+                      kind="password"
                       label="Password"
                       placeholder="Password"
                       value={password}
@@ -340,11 +342,13 @@ export function ServerConnectScreen({ embedded = false }: { embedded?: boolean }
 }
 
 function Field({
+  kind,
   label,
   placeholder,
   value,
   onChange,
 }: {
+  kind: 'url' | 'number' | 'username' | 'password'
   label?: string
   placeholder: string
   value: string
@@ -362,7 +366,8 @@ function Field({
         layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
         style={{ background: colors.surface, cornerRadius: 14 }}
       >
-        <TextInput
+        <FormInput
+          kind={kind}
           defaultValue={value}
           placeholder={placeholder}
           onTextChanged={(change) => onChange(change.text)}

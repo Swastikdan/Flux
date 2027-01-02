@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Title } from '@/data/catalog'
 import { canPreview } from '@/pebbly'
+import { queryKeys } from '@/query'
 import { useApp } from '@/state'
 
 /** Whether the linked Pebbly account may play titles that aren't in the library. */
 export function usePreviewAccess(enabled = true) {
-  const { online, pebbly } = useApp()
+  const { online, pebbly, pebblyGeneration } = useApp()
   const active = Boolean(enabled && online && pebbly.token)
   const query = useQuery({
-    queryKey: ['pebbly', 'preview-access', pebbly.url, pebbly.token],
+    queryKey: queryKeys.previewAccess(pebbly.url, pebblyGeneration),
+    gcTime: 0,
     queryFn: () => canPreview(pebbly.url, pebbly.token),
     enabled: active,
     retry: false,

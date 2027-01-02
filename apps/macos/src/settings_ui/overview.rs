@@ -264,7 +264,7 @@ impl PlayerView {
                                 .text_size(px(11.))
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                 .text_color(theme::muted())
-                                .child("What's new"),
+                                .child("What’s new"),
                         )
                         .child(caption(notes)),
                 )

@@ -43,11 +43,10 @@ impl PlayerView {
                 .map(|r| format!("{r} min"))
                 .unwrap_or_default(),
             tm.and_then(|m| m.certification.clone()).unwrap_or_default(),
-            format!(
-                "{} season{}",
-                seasons.iter().filter(|s| **s > 0).count(),
-                if seasons.len() == 1 { "" } else { "s" }
-            ),
+            {
+                let regular = seasons.iter().filter(|s| **s > 0).count();
+                format!("{regular} season{}", if regular == 1 { "" } else { "s" })
+            },
             "TV Show".into(),
         ];
         let hero = self.title_hero(

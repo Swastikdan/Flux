@@ -28,7 +28,7 @@ export function SubtitleSyncSubmenu({
     <Menu.Root {...props}>
       <Menu.Trigger className={menuTriggerClass}>
         <Timer size={16} className={menuGlyphClass} />
-        <span>Subtitle Sync</span>
+        <span>Subtitle sync</span>
         <span className={"ms-auto inline-flex min-w-0 items-center gap-1 ps-2"}>
           <span className={"max-w-24 truncate font-mono text-xs opacity-65"}>
             {formattedOffset}
@@ -40,7 +40,7 @@ export function SubtitleSyncSubmenu({
       <Menu.Content className={menuContentClass}>
         <Menu.Item className={menuBackItemClass}>
           <MenuChevron back />
-          <span>Subtitle Sync</span>
+          <span>Subtitle sync</span>
         </Menu.Item>
         <Menu.Separator
           className={
@@ -108,7 +108,7 @@ export function SubtitleSyncSubmenu({
             }}
             className="mt-1 flex items-center justify-center rounded-lg bg-white/5 px-2 py-1.5 text-xs font-medium text-white/70 hover:bg-white/15 disabled:opacity-30 disabled:pointer-events-none transition"
           >
-            Reset (0.0s)
+            Reset offset
           </button>
         </div>
       </Menu.Content>

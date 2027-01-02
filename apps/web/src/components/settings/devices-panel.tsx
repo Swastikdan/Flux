@@ -52,7 +52,11 @@ export function DevicesPanel() {
       setPairing(await createPairingCode());
       setCopied(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create a pairing code.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not create a pairing code. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -89,13 +93,13 @@ export function DevicesPanel() {
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="secondary" onPress={copy}>
                   {copied ? <Check size={14} /> : <Copy size={14} />}
-                  {copied ? "Copied" : "Copy"}
+                  {copied ? "Copied" : "Copy code"}
                 </Button>
                 <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => void mint()}>
                   New code
                 </Button>
                 <Button size="sm" variant="ghost" onPress={() => setPairing(null)}>
-                  Hide
+                  Hide code
                 </Button>
               </div>
             </div>
@@ -163,7 +167,7 @@ export function DevicesPanel() {
                         )
                       }
                     >
-                      Remove
+                      Remove device
                     </Button>
                   ) : (
                     <Button
@@ -171,7 +175,7 @@ export function DevicesPanel() {
                       variant="danger-soft"
                       onPress={() => setConfirmSignOut(device)}
                     >
-                      Sign out
+                      Sign out device
                     </Button>
                   )
                 }
@@ -201,7 +205,11 @@ export function DevicesPanel() {
               if (device.id === currentDeviceId) window.location.reload();
             })
             .catch((caught) =>
-              setError(caught instanceof Error ? caught.message : "Could not revoke the device."),
+              setError(
+                caught instanceof Error
+                  ? caught.message
+                  : `Could not sign out ${device.name}. Try again.`,
+              ),
             );
         }}
       />

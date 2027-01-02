@@ -13,9 +13,9 @@ import { openWebURL } from '@/links'
 import { Platform } from 'nitro-ui-core'
 import {
   List,
-  TextInput,
   View,
   ListDataSource,
+  useKeyboardInset,
   useSafeAreaInsets,
   type ListItem,
   type ListRenderers,
@@ -32,6 +32,7 @@ import moreIcon from '@/assets/icons/more.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import refreshIcon from '@/assets/icons/refresh.svg'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
+import { FormInput } from '@/components/FormInput'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { HapticsSettings } from '@/components/HapticsSettings'
 import { labNames, updateLabs, useLabs } from '@/labs'
@@ -241,6 +242,7 @@ function createLicenseSource() {
 function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const navigation = useNavigation<Stack>()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<LicenseEntry | null>(null)
@@ -325,7 +327,8 @@ function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : (
         <View layout={{ flex: 1 }}>
           <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 8, gap: 8 }}>
-            <TextInput
+            <FormInput
+              kind="search"
               defaultValue=""
               placeholder={`Search ${licenses.length} packages or licenses`}
               onTextChanged={(change) => setQuery(change.text)}
@@ -343,7 +346,7 @@ function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
             estimatedItemSize={74}
             dataSource={source}
             renderers={licenseRenderers}
-            contentPadding={{ top: 0, bottom: insets.bottom + 28 }}
+            contentPadding={{ top: 0, bottom: insets.bottom + keyboardInset + 28 }}
             showsVerticalScrollIndicator={false}
           />
         </View>
@@ -964,6 +967,7 @@ function PageBody({ page }: { page: SettingsPage }) {
           )}
         </BottomSheet>
         <BottomSheet
+          form
           open={pinRequest !== null}
           title={
             pinRequest?.mode === 'set'
@@ -986,7 +990,8 @@ function PageBody({ page }: { page: SettingsPage }) {
                     ? 'Enter your current PIN before setting a new one.'
                     : 'Confirm this change.'}
             </Text>
-            <TextInput
+            <FormInput
+              kind="pin"
               key={`${pinRequest?.mode ?? 'pin'}-pin`}
               defaultValue=""
               placeholder="4–6 digit PIN"
@@ -995,7 +1000,8 @@ function PageBody({ page }: { page: SettingsPage }) {
               style={{ background: colors.surface, cornerRadius: 14 }}
             />
             {pinRequest?.mode === 'set' ? (
-              <TextInput
+              <FormInput
+                kind="pin"
                 key="pin-confirm"
                 defaultValue=""
                 placeholder="Confirm PIN"

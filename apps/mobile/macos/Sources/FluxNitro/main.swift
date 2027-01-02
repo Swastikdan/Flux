@@ -78,6 +78,13 @@ final class AppDelegate: NitroUIAppDelegate {
     // A `nitro-ui-macos test` run stays in the background.
     if Self.isTestRun == false {
       NSApp.activate(ignoringOtherApps: true)
+      // Map the bundled codecs off the UI thread. The player still resolves its
+      // own symbols on demand and handles missing libraries as usual.
+      DispatchQueue.global(qos: .utility).async {
+        guard let path = Bundle.main.privateFrameworksURL?.appendingPathComponent("mpv-libs/libmpv.2.dylib").path,
+              let library = dlopen(path, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE) else { return }
+        dlclose(library)
+      }
     }
   }
 }

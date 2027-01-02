@@ -84,6 +84,6 @@ pub fn verify_token(token: &str) -> std::result::Result<(), String> {
             Err("TMDB rejected this token. Use the API Read Access Token (v4).".into())
         }
         Err(ureq::Error::Status(code, _)) => Err(format!("TMDB answered {code}. Try again later.")),
-        Err(_) => Err("Couldn't reach TMDB. Check your connection.".into()),
+        Err(_) => Err("Couldn’t reach TMDB. Check your connection.".into()),
     }
 }

@@ -65,14 +65,14 @@
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
 
-/* Only the Latin cut is ever needed by the English UI. Archivo is the one
+/* Only the Latin cut is ever needed by the English UI. Schibsted Grotesk is the one
  * brand face on every Flux app: mobile, desktop, TV and web. */
 @font-face {
-  font-family: "Archivo Variable";
+  font-family: "Schibsted Grotesk Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 100 900;
-  src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2")
+  font-weight: 400 900;
+  src: url("@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2")
     format("woff2-variations");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
@@ -253,7 +253,7 @@
 }
 
 :root {
-  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-display: var(--font-sans);
   --font-body: var(--font-sans);
@@ -322,7 +322,7 @@
   }
 }
 
-/* Display titles: Archivo Black with tight tracking, as on mobile, desktop
+/* Display titles: Schibsted Grotesk Black with tight tracking, as on mobile, desktop
  * and TV. Title case, never shouted. */
 .display-title {
   font-family: var(--font-sans);

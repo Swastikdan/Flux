@@ -205,6 +205,7 @@ type AppState = {
   watchStatuses: Record<string, WatchStatus>
   moods: Record<string, WatchMood | null>
   pebbly: PebblyConnection
+  pebblyGeneration: number
   watchlistLoading: boolean
   pebblyPhase: PebblyPhase
   pebblyError: string
@@ -3272,6 +3273,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       watchStatuses,
       moods,
       pebbly,
+      pebblyGeneration: pebblyGeneration.current,
       watchlistLoading,
       pebblyPhase,
       pebblyError,

@@ -88,7 +88,11 @@ export function FixMatchModal({
         })
         .catch((err) => {
           if (!active || seq !== searchSeqRef.current) return;
-          setSearchError(err instanceof Error ? err.message : "Could not search matches.");
+          setSearchError(
+            err instanceof Error
+              ? err.message
+              : "Could not search TMDB. Check your connection and try again.",
+          );
         });
     }
     return () => {
@@ -113,7 +117,11 @@ export function FixMatchModal({
       setResults(data.results);
     },
     onError: (err) => {
-      setSearchError(err instanceof Error ? err.message : "Could not search matches.");
+      setSearchError(
+        err instanceof Error
+          ? err.message
+          : "Could not search TMDB. Check your connection and try again.",
+      );
     },
   });
 
@@ -133,7 +141,7 @@ export function FixMatchModal({
         <Modal.Container>
           <Modal.Dialog className="w-[min(94vw,680px)] max-w-none overflow-hidden p-0">
             <Modal.Header className="flex items-center justify-between gap-3 px-5 py-4">
-              <Modal.Heading className="text-lg font-semibold">Fix Match</Modal.Heading>
+              <Modal.Heading className="text-lg font-semibold">Fix match</Modal.Heading>
               <Modal.CloseTrigger className="inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-tertiary hover:text-foreground">
                 <X size={18} />
               </Modal.CloseTrigger>
@@ -144,8 +152,7 @@ export function FixMatchModal({
                 <div className="flex items-start gap-3 rounded-lg border border-warning/20 bg-warning/10 p-4 text-warning-soft-foreground">
                   <AlertCircle className="mt-0.5 shrink-0" size={18} />
                   <p className="text-sm">
-                    Individual episodes cannot be matched directly. Open and match the parent series
-                    to associate all seasons and episodes.
+                    Episodes cannot be matched alone. Open the series and fix its match instead.
                   </p>
                 </div>
               ) : (
@@ -211,7 +218,7 @@ export function FixMatchModal({
                   {(searchError || searchMutation.isError) && (
                     <p className="text-sm text-danger-soft-foreground">
                       {searchError ??
-                        "TMDB search failed. Verify the server has a TMDB token configured."}
+                        "TMDB search failed. Check the TMDB token in Settings → Metadata and your connection."}
                     </p>
                   )}
 
@@ -228,7 +235,7 @@ export function FixMatchModal({
                         isDisabled={applyMutation.isPending}
                       >
                         <Check size={14} />
-                        Correct
+                        Confirm match
                       </Button>
                     </div>
                   )}
@@ -249,7 +256,7 @@ export function FixMatchModal({
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-[10px] text-muted">
-                              No Art
+                              No poster
                             </div>
                           )}
                         </div>
@@ -274,7 +281,7 @@ export function FixMatchModal({
                           className="shrink-0 text-xs"
                         >
                           <Check size={14} />
-                          Match
+                          Use match
                         </Button>
                       </div>
                     ))}

@@ -28,15 +28,24 @@ export function PlaybackStatsOverlay({
     video?.videoWidth && video.videoHeight
       ? `${video.videoWidth} × ${video.videoHeight}`
       : "Waiting for video";
+function formatPlaybackPath(path: string | null | undefined): string {
+  if (!path) return "—";
+  if (path === "direct") return "Direct play";
+  if (path === "remux") return "Remux";
+  if (path === "transcode") return "Transcode";
+  if (path === "hls") return "HLS";
+  return path;
+}
+
   return (
     <section
       key={tick}
-      aria-label="Stats for nerds"
+      aria-label="Playback stats"
       className="absolute right-5 top-5 z-[80] w-72 rounded-xl border border-white/15 bg-black/85 p-4 font-mono text-xs text-white shadow-2xl backdrop-blur-md"
       onContextMenu={(event) => event.stopPropagation()}
     >
       <div className="mb-3 flex items-center justify-between font-sans text-sm font-semibold">
-        <span>Stats for nerds</span>
+        <span>Playback stats</span>
         <button
           type="button"
           onClick={onClose}
@@ -48,7 +57,7 @@ export function PlaybackStatsOverlay({
       </div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-white/70">
         <dt>Playback</dt>
-        <dd className="text-right text-white">{path ?? "—"}</dd>
+        <dd className="text-right text-white">{formatPlaybackPath(path)}</dd>
         <dt>Video resolution</dt>
         <dd className="text-right text-white">{resolution}</dd>
         <dt>Current position</dt>

@@ -45,7 +45,7 @@ export function AudioTrackButton({
 
   return (
     <Menu.Root side="top" align="center">
-      <ButtonTooltip label="Audio Tracks" side="top">
+      <ButtonTooltip label="Audio tracks" side="top">
         <Menu.Trigger
           render={<Button />}
           className={(state) => cn("group/audio relative", resolveClassName(className, state))}
@@ -88,7 +88,7 @@ export function AudioTrackButton({
           )}
         >
           <div className="px-2 py-1 text-xs font-semibold text-media-muted-foreground uppercase tracking-wider">
-            Audio Tracks
+            Audio tracks
           </div>
           <Menu.RadioGroup
             value={String(selectedIndex)}

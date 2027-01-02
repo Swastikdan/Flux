@@ -114,12 +114,34 @@ From the repository root, run `bun run build:check:mobile`.
 | `src/App.tsx` | Root stack, bottom tabs, native tab icons |
 | `src/state.tsx` | Preferences, watchlist, progress, hidden titles |
 | `src/data/catalog.ts` | Local and server library, seasons, episodes, collections, air dates |
-| `src/theme.ts` | Archivo typography, dark palette, gradients |
+| `src/theme.ts` | Schibsted Grotesk typography, dark palette, gradients |
 | `src/components` | Header, pressable, posters, rails, hero carousel, settings controls |
 | `src/screens` | Home, Libraries, Search, Settings, Title, Player and library tools |
 
 Preferences, progress and collections persist through the
 `FluxStorage` Nitro module (SharedPreferences / UserDefaults).
+
+## Shared NitroUI screens and data
+
+Android phones, Nitro TV and NitroUI Desktop use the same primary screens in
+`src/screens/TabPage.tsx`. Keep navigation, window layout and input handling in
+the platform shells. Build the screen once with the shared components and
+keep playback engine details in the native modules.
+
+- Define query keys in `src/query.ts`. Include every input that changes the
+  result, such as language, rating region, media kind and account identity.
+  Keep credentials out of keys.
+- Reuse the same query options for screens, prefetches and imperative reads.
+  See `catalogQuery` and `onlineTitleQuery` in `src/online.ts`, `useCatalogSearch`
+  for debounced input, and `artworkQuery` in `src/remote-image.ts`.
+- The app restores the saved catalog after the first frame. Queries use a
+  five-minute freshness window by default. The snapshot keeps up to 80 entries
+  for 24 hours. When adding a persisted query, validate its key and payload,
+  scope any title registration to the active locale and cover clearing it in
+  `tests/query-persistence.test.ts`. Server searches, preview access and image
+  bytes stay out of this snapshot.
+- Library scans and watch progress belong to `src/state.tsx`. A playable
+  local file opens while the player checks for a synced resume position.
 
 ## Current scope
 
@@ -142,7 +164,7 @@ Preferences, progress and collections persist through the
   recognizable titles against TMDB and group matching movies into collections.
   Storage can delete individual videos after confirmation.
 - Tabs switch with a short shift/fade instead of a hard cut, with no swipe
-  gesture between them. Page headers use the tightened Archivo Black face,
+  gesture between them. Page headers use the tightened Schibsted Grotesk Bold face,
   skeleton groups pulse natively, and bottom sheets slide up from the bottom
   edge.
 - `bun run build:android` produces the release APK and prints its SHA-256.

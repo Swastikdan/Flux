@@ -143,6 +143,7 @@ import {
   loadOnlineSeason,
   loadPersonDetails,
   onlineId,
+  onlineTitleQuery,
   parseOnlineId,
   type PersonDetails,
 } from '@/online'
@@ -902,7 +903,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   const wideTitle = layout !== 'compact'
   const paneWidth = width - useContext(SidebarWidth)
   const columns = paneWidth >= 940 ? 4 : paneWidth >= 720 ? 3 : 2
-  const { language, region } = getMetadataPreferences()
+  const { language } = getMetadataPreferences()
   const {
     preferences,
     online,
@@ -1033,11 +1034,8 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [localCatalogRevision, route.params.id])
 
   const titleDetailQuery = useQuery({
-    queryKey: queryKeys.onlineTitle(onlineMetadataId ?? route.params.id, language, region),
-    queryFn: () => loadOnlineTitle(onlineMetadataId!),
+    ...onlineTitleQuery(onlineMetadataId ?? ''),
     enabled: Boolean(onlineMetadataId && online),
-    retry: 0,
-    staleTime: 10 * 60_000,
   })
 
   useEffect(() => {
@@ -1045,10 +1043,13 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (!next) return
     if (isOnlineId) {
       const known = getTitle(next.id)
-      // Details restored after a restart are fuller than the entry a list just added.
-      if (known?.source === 'online' && !known.onlineDetailsLoaded && next.onlineDetailsLoaded)
-        registerOnlineTitle({ ...known, ...next })
-      const merged = getTitle(next.id) ?? next
+      // The registry is keyed only by ID. Prefer the current locale's details on a cache hit.
+      const merged = known === next ? next : registerOnlineTitle({
+        ...known,
+        ...next,
+        onlineEpisodes: known?.onlineEpisodes ?? next.onlineEpisodes,
+        onlineSeasonsLoaded: known?.onlineSeasonsLoaded ?? next.onlineSeasonsLoaded,
+      })
       setTitle((prev) => {
         if (!prev) {
           setTab(merged.kind === 'series' ? 'episodes' : 'details')
@@ -1112,7 +1113,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
   }, [route.params.id, serverSession])
 
   const relatedQuery = useQuery({
-    queryKey: queryKeys.onlineRecommendations(title?.id ?? route.params.id, language),
+    queryKey: queryKeys.onlineRecommendations(onlineMetadataId ?? route.params.id, language),
     queryFn: () => fetchOnlineRecommendations(title!),
     enabled: Boolean(
       title && wantsRecommendations && online && (tab === 'more' || title.kind === 'movie'),
@@ -1256,7 +1257,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
     if (wantsRecommendations && title && online) {
       tasks.push(
         fetchOnlineRecommendations(title, 12, true).then((items) => {
-          queryClient.setQueryData(queryKeys.onlineRecommendations(title.id, language), items)
+          queryClient.setQueryData(queryKeys.onlineRecommendations(onlineMetadataId ?? title.id, language), items)
         }),
       )
     }

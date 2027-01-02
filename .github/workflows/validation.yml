@@ -42,7 +42,6 @@ jobs:
       mac_tests: ${{ steps.targets.outputs.mac_tests }}
       mac_app: ${{ steps.targets.outputs.mac_app }}
       android: ${{ steps.targets.outputs.android }}
-      ios: ${{ steps.targets.outputs.ios }}
       windows: ${{ steps.targets.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
@@ -82,7 +81,7 @@ jobs:
             echo
             echo "| App | Folder | Changes |"
             echo "| --- | --- | --- |"
-            echo "| Android (OTA or APK) and iOS | \`apps/mobile\` | $(mark "$MOBILE") |"
+            echo "| Android (OTA or APK) | \`apps/mobile\` | $(mark "$MOBILE") |"
             echo "| TV app | \`apps/tv\` | $(mark "$TV") |"
             echo "| macOS app | \`apps/mobile\` | $(mark "$MACOS") |"
             echo "| Linux, macOS and Windows server + web UI | \`apps/server\`, \`apps/web\`, \`apps/server-macos\` | $(mark "$SERVER") |"
@@ -90,7 +89,7 @@ jobs:
             jq -r '
               if (.pending // "") != "" then "Already merged and awaiting publication: \(.pending).\n" else empty end,
               ({"checks":"Workspace checks","worker":"Download Worker","mac_tests":"Mac tests","mac_app":"Mac app",
-                "android":"Android checks","ios":"iOS simulator","windows":"Windows checks"} as $labels |
+                "android":"Android checks","windows":"Windows checks"} as $labels |
                 to_entries[] | select($labels[.key]) |
                 "- Reusing \($labels[.key]) from [run \(.value)](https://github.com/\(env.GITHUB_REPOSITORY)/actions/runs/\(.value))")
             ' <<< "$REUSE"
@@ -283,40 +282,6 @@ jobs:
         working-directory: apps/mobile/android
         run: ./gradlew :app:compileDebugKotlin --console=plain
 
-  ios:
-    name: iOS simulator
-    needs: plan
-    if: needs.plan.outputs.can_dispatch == 'true' && needs.plan.outputs.mobile == 'true' && needs.plan.outputs.ios == ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 200
-    permissions:
-      actions: write
-      contents: read
-    env:
-      RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
-      - name: Build on GitHub
-        id: github
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/macos-handoff.mjs ios-check
-      - name: Build on CircleCI
-        if: steps.github.outputs.runner == 'circleci'
-        env:
-          CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
-          CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
-          CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
-        run: node scripts/ci/circleci-macos.mjs ios-check
-
   windows:
     name: Windows check
     needs: plan
@@ -332,7 +297,7 @@ jobs:
 
   verification:
     name: Validation passed
-    needs: [plan, downloads, checks, mac-app, mac-checks, android, ios, windows, tv]
+    needs: [plan, downloads, checks, mac-app, mac-checks, android, windows, tv]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
     steps:
@@ -350,7 +315,7 @@ jobs:
             ($p.any != "true" or $p.tv_only == "true" or passed("checks"; "checks")) and
             ($p.macos != "true" or passed("mac-app"; "mac_app")) and
             ($p.rust_mac != "true" or $p.can_dispatch != "true" or passed("mac-checks"; "mac_tests")) and
-            ($p.mobile != "true" or (passed("android"; "android") and passed("ios"; "ios"))) and
+            ($p.mobile != "true" or passed("android"; "android")) and
             ($p.server != "true" or passed("windows"; "windows")) and
             ($p.tv != "true" or .tv.result == "success")
           ' <<< "$RESULTS"

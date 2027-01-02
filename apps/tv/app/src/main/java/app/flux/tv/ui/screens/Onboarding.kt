@@ -1,9 +1,5 @@
 package app.flux.tv.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,15 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -44,7 +36,6 @@ import androidx.tv.material3.Text
 import app.flux.tv.R
 import app.flux.tv.ui.BrandMark
 import app.flux.tv.ui.FluxColors
-import app.flux.tv.ui.Motion
 import app.flux.tv.ui.reveal
 
 /** Shared layout for first-run screens: brand mark, headline, supporting line, content. */
@@ -72,8 +63,7 @@ fun BrandScreen(title: String, subtitle: String?, content: @Composable ColumnSco
 @Composable
 fun OnboardingScreen(onServer: () -> Unit, onOnline: () -> Unit) {
     val first = remember { FocusRequester() }
-    var onlineFocused by remember { mutableStateOf(false) }
-    BrandScreen("How do you like to watch?", "Choose your Flux experience. You can change it later in Settings.") {
+    BrandScreen("Choose a video source", "You can change this later in Settings.") {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             ModeCard(
                 R.drawable.ic_server, "Flux Server",
@@ -81,19 +71,17 @@ fun OnboardingScreen(onServer: () -> Unit, onOnline: () -> Unit) {
                 onServer, Modifier.focusRequester(first).reveal(160),
             )
             ModeCard(
-                R.drawable.ic_globe, "Fully online",
+                R.drawable.ic_globe, "Online",
                 "Browse and watch online. No server or library needed.",
-                onOnline, Modifier.onFocusChanged { onlineFocused = it.isFocused }.reveal(220),
+                onOnline, Modifier.reveal(220),
             )
         }
         Spacer(Modifier.weight(1f))
-        AnimatedVisibility(onlineFocused, enter = fadeIn(tween(Motion.enter)), exit = fadeOut(tween(Motion.exit))) {
-            Text(
-                "Flux does not host online titles. Metadata comes from TMDB and playback uses third-party sources.",
-                style = MaterialTheme.typography.bodySmall,
-                color = FluxColors.Muted,
-            )
-        }
+        Text(
+            "Flux does not host online titles. Movie and show details come from TMDB; videos play from outside sources.",
+            style = MaterialTheme.typography.bodySmall,
+            color = FluxColors.Muted,
+        )
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }

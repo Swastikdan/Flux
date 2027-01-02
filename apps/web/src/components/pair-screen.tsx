@@ -69,7 +69,11 @@ export function PairScreen({ serverUrl, onPaired }: { serverUrl: string; onPaire
               }
               onPaired();
             } catch (error) {
-              setError(error instanceof Error ? error.message : "Sign in failed.");
+              setError(
+                error instanceof Error
+                  ? error.message
+                  : "Could not sign in. Check your username, password, or pairing code.",
+              );
             } finally {
               setBusy(false);
             }
@@ -121,8 +125,8 @@ export function PairScreen({ serverUrl, onPaired }: { serverUrl: string; onPaire
                 className="mt-1.5 text-center font-mono text-2xl tracking-[0.3em] tabular-nums text-foreground"
               />
               <span className="mt-2 block text-[11px] leading-relaxed text-muted">
-                Create a six-digit code in My account on a device where you are signed in. The code
-                signs in to that same account and works once.
+                Create a six-digit code in Settings → Devices on a signed-in device. It works once
+                for that account.
               </span>
             </label>
           )}
@@ -151,7 +155,7 @@ export function PairScreen({ serverUrl, onPaired }: { serverUrl: string; onPaire
             href="/connect"
             className="text-xs text-muted hover:text-foreground underline transition-colors"
           >
-            Choose a different server
+            Change server
           </a>
         </div>
       </div>

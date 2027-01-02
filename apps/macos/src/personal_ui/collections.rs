@@ -47,7 +47,7 @@ impl PlayerView {
                 div()
                     .text_size(px(13.))
                     .text_color(theme::muted())
-                    .child("Group movies and shows your way. Add titles from their page."),
+                    .child("Group movies and shows into lists. Add titles from any title page."),
             )
             .child(
                 self.text_field(
@@ -55,7 +55,7 @@ impl PlayerView {
                     Field::Collection,
                     &self.collection_focus,
                     &self.collection_draft,
-                    "Name, like Weekend picks",
+                    "e.g. Weekend picks",
                     window,
                     cx,
                 )
@@ -116,7 +116,7 @@ impl PlayerView {
                 .child(crate::shell_ui::empty_state(
                     Icon::FolderHeart,
                     "No collections yet",
-                    "Group movies and shows your way. Watchlist, Favorites and Hidden are in the tabs above.",
+                    "Create lists to organize movies and shows. Watchlist, Favorites, and Hidden are in the tabs above.",
                     Some(new_button.into_any_element()),
                 ))
                 .into_any_element();

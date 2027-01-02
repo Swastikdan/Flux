@@ -124,7 +124,7 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
 
     val error = failed
     if (error != null) {
-        ErrorView(error, onRetry = { failed = null })
+        ErrorView(error, onRetry = { failed = null }, retryLabel = "Reopen player")
         return
     }
 
@@ -185,7 +185,7 @@ fun WebPlayerScreen(target: PlayTarget.Online, onClose: () -> Unit) {
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
                     lifecycle?.removeObserver(observer)
-                    failed = "The video player stopped. Retry to reopen it."
+                    failed = "The video player closed unexpectedly. Reopen it to keep watching."
                     return true
                 }
             }

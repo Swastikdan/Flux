@@ -23,14 +23,14 @@ export function LibraryDialog({
                 <X size={20} />
               </Modal.CloseTrigger>
               <Modal.Heading className="text-xl font-bold">
-                {library ? "Edit library" : "New library"}
+                {library ? "Edit library" : "Add library"}
               </Modal.Heading>
             </Modal.Header>
             <Modal.Body>
               <LibraryFolderForm
                 initialLibrary={library}
                 onComplete={onClose}
-                completeLabel={library ? "Save library" : "Create library & scan"}
+                completeLabel={library ? "Save library" : "Create library"}
               />
             </Modal.Body>
           </Modal.Dialog>

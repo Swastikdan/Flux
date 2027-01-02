@@ -124,7 +124,7 @@ fn refresh_markers_reports_progress_and_result_in_settings(cx: &mut TestAppConte
         assert!(view
             .read(cx)
             .markers_message
-            .starts_with("No local files matched to IMDb."));
+            .starts_with("No local files are matched yet."));
     });
 }
 

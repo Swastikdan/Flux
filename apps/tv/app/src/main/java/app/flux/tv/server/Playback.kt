@@ -106,7 +106,9 @@ object Playback {
         return SubtitleTrack(
             id = "flux:$track",
             url = absolute(session, "/api/subtitles/$fileId/${URLEncoder.encode(track, "UTF-8").replace("+", "%20")}"),
-            label = json.str("title") ?: language ?: "Subtitles",
+            label = json.str("title")
+                ?: language?.let { java.util.Locale.forLanguageTag(it).displayLanguage }?.ifEmpty { null }
+                ?: "Subtitles",
             language = language,
             isDefault = json.bool("isDefault"),
         )

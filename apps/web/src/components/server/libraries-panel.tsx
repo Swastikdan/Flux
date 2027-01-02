@@ -55,7 +55,9 @@ export function LibrariesPanel() {
       await api.scanLibrary(id);
       await queryClient.invalidateQueries({ queryKey: ["server-status"] });
     } catch (error) {
-      setScanError(error instanceof Error ? error.message : "Could not start scan.");
+      setScanError(
+        error instanceof Error ? error.message : "Could not start scan. Try again.",
+      );
     } finally {
       setScanning(null);
     }
@@ -64,7 +66,7 @@ export function LibrariesPanel() {
   if (isError) {
     return (
       <p className={`text-sm ${ERROR_TEXT}`}>
-        Administrative tools work only on the machine running Flux.
+        Could not load libraries. Admin tools only work on the server machine.
       </p>
     );
   }
@@ -135,7 +137,7 @@ export function LibrariesPanel() {
           if (!open) setConfirmRemove(null);
         }}
         title={`Remove ${confirmRemove?.name ?? ""}?`}
-        body="Library records go with it."
+        body="Removes this library from Flux. Your video files stay on disk."
         confirmLabel="Remove library"
         onConfirm={() => {
           const library = confirmRemove;

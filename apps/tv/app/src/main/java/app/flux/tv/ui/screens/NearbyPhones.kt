@@ -91,15 +91,15 @@ internal fun NearbyPhones(close: () -> Unit) {
                 val videos = current.library()
                 if (videos != null) {
                     titles = videos
-                    status = "${videos.size} videos"
+                    status = if (videos.size == 1) "1 video" else "${videos.size} videos"
                     return@LaunchedEffect
                 }
-                status = "Approve ${current.code} in Settings → Labs on your phone."
+                status = "Open Flux → Settings → Labs on your phone and approve code ${current.code}."
                 delay(2000)
             }
             status = "Pairing expired. Go back and select your phone again."
         } catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { status = "Connection failed. Check sharing on your phone and try again." }
+        catch (_: Exception) { status = "Could not connect. Make sure Share with TV is on, then try again." }
     }
     val index = playing
     if (index != null && current != null) {
@@ -112,7 +112,7 @@ internal fun NearbyPhones(close: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 94.dp, vertical = 36.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(current?.source?.name ?: "Nearby phones", style = MaterialTheme.typography.headlineMedium)
-        Text(if (current == null) "Enable Share with TV in Flux → Settings → Labs on the same Wi-Fi." else status)
+        Text(if (current == null) "Connect your phone to the same Wi-Fi, then turn on Share with TV in Flux → Settings → Labs." else status)
         PillButton(null, "Back", { back() }, modifier = Modifier.focusRequester(focus))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(8.dp)) {
             if (current == null) {

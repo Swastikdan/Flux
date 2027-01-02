@@ -35,7 +35,8 @@ async function latestServerRelease() {
     `https://api.github.com/repos/${repository}/releases?per_page=50`;
   while (endpoint) {
     const response = await fetch(endpoint, { signal: AbortSignal.timeout(8_000) });
-    if (!response.ok) throw Error("Could not check for server updates.");
+    if (!response.ok)
+      throw Error("Could not check GitHub for updates. Check your internet connection and try again.");
     const releases: Release[] = await response.json();
     for (const release of releases) {
       const match = /^v(\d+\.\d+\.\d+)-build\.\d+$/.exec(release.tag_name);
@@ -103,7 +104,7 @@ export function ServerUpdates({ version }: { version?: string }) {
           label={version ? `Flux Server ${version}` : "Flux Server"}
           description={
             release.isError
-              ? "Could not check GitHub for updates."
+              ? "Could not check GitHub for updates. Check your internet connection and try again."
               : available
                 ? `Version ${available.version} is available.`
                 : release.isSuccess
@@ -137,14 +138,14 @@ export function ServerUpdates({ version }: { version?: string }) {
               className={buttonVariants({ size: "sm", variant: "ghost" })}
               href={asset.browser_download_url}
             >
-              From GitHub
+              Download from GitHub
             </a>
             <Button
               size="sm"
               variant="primary"
               onPress={() => void downloadArchive(available.tag, asset)}
             >
-              Download
+              Download archive
             </Button>
           </SettingsRow>
         ))}

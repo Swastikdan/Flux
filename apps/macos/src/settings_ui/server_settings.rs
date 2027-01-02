@@ -258,12 +258,15 @@ impl PlayerView {
                                     .gap(px(8.))
                                     .child(status)
                                     .when(self.server.online, |el| {
-                                        el.child(badge(format!("{count} titles"), Tone::Neutral))
+                                        el.child(badge(
+                                            format!("{count} title{}", if count == 1 { "" } else { "s" }),
+                                            Tone::Neutral,
+                                        ))
                                     }),
                             ),
                             Self::setting_row("Server", body(address)),
                             Self::setting_row("Account", body(username)),
-                            Self::setting_row("Controls", buttons.into_any_element()),
+                            Self::setting_row("Actions", buttons.into_any_element()),
                         ],
                 ))
                 .into_any_element();

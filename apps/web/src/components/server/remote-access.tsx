@@ -146,7 +146,7 @@ export function RemoteAccessSection({ settings }: { settings: ServerSettings }) 
             {check.isPending ? "Checking…" : "Check address"}
           </Button>
           <Button size="sm" isDisabled={!dirty || save.isPending} onPress={() => save.mutate()}>
-            {save.isPending ? "Saving…" : "Save"}
+            {save.isPending ? "Saving…" : "Save settings"}
           </Button>
         </div>
       </SettingsCard>

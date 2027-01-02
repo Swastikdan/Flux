@@ -118,6 +118,7 @@ import {
   type ServerPlayback,
 } from '@/server/catalog'
 import {
+  localPlayback,
   mobileFallbackQuality,
   playbackClock,
   playbackRequest,
@@ -356,6 +357,7 @@ function PlayerContent({ route }: PlayerProps) {
     online,
     setPreference,
     serverSession,
+    serverStatus,
     pebbly,
     offlineDownloads,
     offlineDownloadsLoaded,
@@ -515,7 +517,10 @@ function PlayerContent({ route }: PlayerProps) {
   const drawerCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawerFrameRef = useRef<number | null>(null)
   const drawerWasMounted = useRef(false)
-  const drawerWidth = Math.min(560, Math.max(360, Math.round(viewportWidth * 0.46)))
+  const leftInset = desktop ? 0 : insets.left
+  const rightInset = desktop ? 0 : insets.right
+  const safeWidth = Math.max(0, viewportWidth - leftInset - rightInset)
+  const drawerWidth = Math.min(safeWidth, 560, Math.max(360, Math.round(viewportWidth * 0.46))) + rightInset
   const drawerOpenRef = useRef(Boolean(drawer))
   drawerOpenRef.current = Boolean(drawer)
   const drawerWidthRef = useRef(drawerWidth)
@@ -537,6 +542,8 @@ function PlayerContent({ route }: PlayerProps) {
   playingRef.current = playing
   const startAt = useRef(initial || undefined)
   const firstServerLoad = useRef(true)
+  // A later connectivity change must not reopen a playing file.
+  const canCheckHandoff = useRef(online && serverStatus === 'connected').current
   const firstTarget = useRef(!entry?.season && !entry?.episode)
   const video = useMemo(() => new FluxVideo(), [])
   const mediaTitle = title?.kind === 'series' ? `${title.name} · S${season} E${episode}` : title?.name
@@ -586,7 +593,7 @@ function PlayerContent({ route }: PlayerProps) {
   }
   const seasonKeyRef = useRef<string | undefined>(undefined)
   seasonKeyRef.current = title?.kind === 'series' ? seasonTrackKey(title.id, season) : undefined
-  const [stream, setStream] = useState<PlaybackSource>()
+  const [stream, setStream] = useState<PlaybackSource & { resume?: Promise<number> }>()
   const activeStream = useRef<PlaybackSource | undefined>(undefined)
   const lastProgressSave = useRef(0)
   const lastServerSync = useRef(0)
@@ -801,48 +808,24 @@ function PlayerContent({ route }: PlayerProps) {
         return
       }
       const matched =
+        canCheckHandoff &&
         labEnabled('handoff') &&
         firstServerLoad.current &&
         serverSession &&
         serverSession === playbackOwner.current.serverSession
           ? resolveServerTitle(title.id)
           : undefined
-      if (!matched || !serverSession) {
-        setStream({ kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 })
-        setSourceError('')
-        return
-      }
-      let live = true
-      let timer: ReturnType<typeof setTimeout> | undefined
       firstServerLoad.current = false
-      const finish = () => {
-        if (!live) return
-        live = false
-        clearTimeout(timer)
-        setStream({ kind: 'local', url, headers: {}, startAt: startAt.current ?? 0 })
-        setSourceError('')
-      }
-      timer = setTimeout(finish, 2_000)
-      void loadServerWatch(
-        serverSession,
-        matched,
-        title.kind === 'series' ? season : undefined,
-        title.kind === 'series' ? episode : undefined,
-      )
-        .then((watch) => {
-          if (!live) return
-          if (watch && watch.duration > 0) {
-            const resumeAt = watch.played ? 0 : Math.min(watch.duration, watch.position)
-            startAt.current = resumeAt
-            setRestartPrompt(resumeAt > 15)
-          }
-          finish()
-        })
-        .catch(finish)
-      return () => {
-        live = false
-        clearTimeout(timer)
-      }
+      const watch = matched && serverSession
+        ? loadServerWatch(
+            serverSession,
+            matched,
+            title.kind === 'series' ? season : undefined,
+            title.kind === 'series' ? episode : undefined,
+          )
+        : undefined
+      setStream(localPlayback(url, startAt.current ?? 0, watch))
+      return
     }
     if (!serverSession || serverSession !== playbackOwner.current.serverSession) {
       setSourceError('Connect to Flux Server to play this title.')
@@ -917,6 +900,7 @@ function PlayerContent({ route }: PlayerProps) {
     }
   }, [
     inputTitle,
+    canCheckHandoff,
     route.params.id,
     route.params.season,
     route.params.episode,
@@ -949,6 +933,7 @@ function PlayerContent({ route }: PlayerProps) {
     handledTracks.current.clear()
     const applyDefaults = () => {
       const loaded = playerTracks(video.getTracks())
+      let changed = false
       const seasonChoice = seasonKeyRef.current
         ? seasonTracksRef.current?.[seasonKeyRef.current]
         : undefined
@@ -967,14 +952,19 @@ function PlayerContent({ route }: PlayerProps) {
           const suppressSubtitle =
             kind === 'text' &&
             (saved ? !('off' in saved) : preferences.subtitleLanguage !== 'File default')
-          if (suppressSubtitle && loaded.text.some((track) => track.selected))
+          if (suppressSubtitle && loaded.text.some((track) => track.selected)) {
             video.selectTrack('text', -1)
+            changed = true
+          }
           continue
         }
         handledTracks.current.add(kind)
-        if (!loaded[kind][index]?.selected) video.selectTrack(kind, index)
+        if (!loaded[kind][index]?.selected) {
+          video.selectTrack(kind, index)
+          changed = true
+        }
       }
-      setTracks(playerTracks(video.getTracks()))
+      setTracks(changed ? playerTracks(video.getTracks()) : loaded)
     }
     const fallback =
       serverPlayback && (stream.kind === 'original' || stream.kind === 'prepared')
@@ -1013,7 +1003,7 @@ function PlayerContent({ route }: PlayerProps) {
         request.startAt,
         speedRef.current,
         mutedRef.current,
-        !playingRef.current,
+        Boolean(stream.resume) || !playingRef.current,
         (state) => {
           if (!live) return
           if (state === 'tracks') {
@@ -1031,10 +1021,26 @@ function PlayerContent({ route }: PlayerProps) {
             if (!ready && state === 'unsupported')
               showStatusNotice('This device can’t play one of the audio or video tracks.')
             clearTimeout(timeout)
-            if (!ready) applyDefaults()
+            if (ready) return
             ready = true
-            activeStream.current = stream
-            setMediaReady(true)
+            applyDefaults()
+            if (stream.resume) {
+              void stream.resume.then((position) => {
+                if (!live) return
+                if (position !== stream.startAt && !unseekable.current) {
+                  video.seekTo(position)
+                  positionRef.current = position
+                  startAt.current = position
+                  setRestartPrompt(position > 15)
+                }
+                activeStream.current = stream
+                setMediaReady(true)
+                if (playingRef.current) video.play()
+              }).catch(() => fail('Couldn’t resume this video.'))
+            } else {
+              activeStream.current = stream
+              setMediaReady(true)
+            }
           } else if (state === 'buffering' && ready && fallback) {
             clearTimeout(timeout)
             timeout = setTimeout(() => fail('Playback stalled.'), 8_000)
@@ -2428,6 +2434,8 @@ function PlayerContent({ route }: PlayerProps) {
               {!openingVideo && !ended ? (
                 <PlayerTimeline
                   ref={timelineRef}
+                  leftInset={leftInset}
+                  rightInset={rightInset}
                   positionRef={positionRef}
                   duration={duration}
                   initialPosition={initial}
@@ -2475,7 +2483,8 @@ function PlayerContent({ route }: PlayerProps) {
               {!openingVideo && !ended && !(desktop && /^(?:file:|\/)/.test(stream?.url ?? '')) ? (
                 <ScrubPreview
                   ref={scrubPreviewRef}
-                  viewportWidth={viewportWidth}
+                  leftInset={leftInset}
+                  viewportWidth={safeWidth}
                   trickplay={desktop ? serverPlayback?.trickplay : undefined}
                   bottom={bottomBase + (desktop ? 127 : 100)}
                 />
@@ -2485,8 +2494,8 @@ function PlayerContent({ route }: PlayerProps) {
                 <View
                   layout={{
                     position: 'absolute',
-                    left: 16,
-                    right: 16,
+                    left: leftInset + 16,
+                    right: rightInset + 16,
                     bottom: bottomBase + 10,
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -2798,7 +2807,7 @@ function PlayerContent({ route }: PlayerProps) {
                 }}
                 style={{ background: colors.surfaceLow, opacity: 0 }}
               >
-                <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 8) }}>
+                <View layout={{ flex: 1, paddingTop: Math.max(insets.top, 8), paddingRight: rightInset }}>
                   <View
                     layout={{
                       flexDirection: 'row',

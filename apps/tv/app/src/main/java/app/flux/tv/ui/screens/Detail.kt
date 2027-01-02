@@ -84,7 +84,7 @@ fun DetailScreen(card: Card, nav: Nav) {
                 catalog, current, nav, onChanged = { revision++ },
                 copies = copies, chosen = chosen, onChoose = { chosen = it },
             )
-            error != null -> ErrorView(error!!, { error = null; revision++ })
+            error != null -> ErrorView(error!!, { error = null; revision++ }, retryLabel = "Reload title")
             else -> DetailSkeleton()
         }
     }
@@ -151,7 +151,7 @@ private fun DetailContent(
                                         .onSuccess { Flux.homeStale = true; onChanged() }
                                         .onFailure { watched = on }
                                 }
-                            }, active = on)
+                            }, active = on, contentDescription = if (on) "Mark unwatched" else "Mark watched")
                         }
                         watchlist?.let { on ->
                             PillButton(if (on) R.drawable.ic_bookmark else R.drawable.ic_add, null, {
@@ -161,7 +161,7 @@ private fun DetailContent(
                                         .onSuccess { Flux.homeStale = true }
                                         .onFailure { watchlist = on }
                                 }
-                            }, active = on)
+                            }, active = on, contentDescription = if (on) "Remove from my list" else "Add to my list")
                         }
                     }
                     if (copies.size > 1) {

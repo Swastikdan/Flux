@@ -1019,7 +1019,7 @@ export function LibrariesScreen({
         </View>
       </BottomSheet>
 
-      <BottomSheet open={createOpen} title="New collection" onClose={() => setCreateOpen(false)}>
+      <BottomSheet form open={createOpen} title="New collection" onClose={() => setCreateOpen(false)}>
         <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
           <View
             layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}

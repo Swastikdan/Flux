@@ -1,10 +1,10 @@
 import { desktop } from '@/desktop'
 import { DesktopFrame, DesktopProvider, DesktopTabs } from '@/DesktopShell'
 import { PhoneUpdateProvider } from '@/components/PhoneUpdate'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { IsRestoringProvider, QueryClientProvider } from '@tanstack/react-query'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import { View } from 'nitro-ui-renderer'
-import { Component, useEffect, type ComponentType, type ErrorInfo, type PropsWithChildren } from 'react'
+import { Component, useEffect, useState, type ComponentType, type ErrorInfo, type PropsWithChildren } from 'react'
 import { FluxStorage } from 'app-fluxstorage'
 import { Platform } from 'nitro-ui-core'
 import type { RootStackParamList } from '@/navigation'
@@ -132,12 +132,17 @@ function Root() {
 }
 
 export function App() {
+  const [restoring, setRestoring] = useState(true)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const frame = requestAnimationFrame(() => {
       timer = setTimeout(() => {
-        const { language, region } = getMetadataPreferences()
-        hydrateQueryCache(language, region)
+        const { language, region, certificationRegion } = getMetadataPreferences()
+        try {
+          hydrateQueryCache(language, region, certificationRegion)
+        } finally {
+          setRestoring(false)
+        }
       }, 0)
     })
     return () => {
@@ -149,11 +154,13 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <StartupBoundary>
-        <MotionProvider>
-          <AppProvider>
-            <PhoneUpdateProvider>{desktop ? <DesktopProvider><Root /></DesktopProvider> : <Root />}</PhoneUpdateProvider>
-          </AppProvider>
-        </MotionProvider>
+        <IsRestoringProvider value={restoring}>
+          <MotionProvider>
+            <AppProvider>
+              <PhoneUpdateProvider>{desktop ? <DesktopProvider><Root /></DesktopProvider> : <Root />}</PhoneUpdateProvider>
+            </AppProvider>
+          </MotionProvider>
+        </IsRestoringProvider>
       </StartupBoundary>
     </QueryClientProvider>
   )

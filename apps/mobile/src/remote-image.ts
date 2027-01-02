@@ -1,4 +1,4 @@
-import { hashKey } from '@tanstack/react-query'
+import { hashKey, queryOptions } from '@tanstack/react-query'
 import type { Title } from '@/data/catalog'
 import { Platform } from 'nitro-ui-core'
 import { desktop, tv } from '@/desktop'
@@ -167,13 +167,7 @@ function artworkFor(url: string): Artwork {
     load: () => {
       const existingQuery = queryClient.getQueryData<ArrayBuffer>(queryKeys.artwork(url))
       if (existingQuery) return Promise.resolve(existingQuery)
-      return queryClient.fetchQuery({
-        queryKey: queryKeys.artwork(url),
-        queryFn: () => fetchArtwork(url),
-        staleTime: Infinity,
-        gcTime: 15 * 60_000,
-        retry: 1,
-      })
+      return queryClient.fetchQuery(artworkQuery(url))
     },
     bytes: 0,
   }
@@ -191,6 +185,16 @@ export function imageLoader(url: string): ImageLoader {
 /** Direct artwork fetch used inside TanStack Query's own `queryFn` to avoid recursive fetchQuery deadlocks. */
 export function fetchArtwork(url: string): Promise<ArrayBuffer> {
   return artworkFor(url).fetchRaw()
+}
+
+export function artworkQuery(url: string) {
+  return queryOptions({
+    queryKey: queryKeys.artwork(url),
+    queryFn: () => fetchArtwork(url),
+    staleTime: Infinity,
+    gcTime: 15 * 60_000,
+    retry: 1,
+  })
 }
 
 export function warmArtwork(url: string): Promise<ArrayBuffer> {

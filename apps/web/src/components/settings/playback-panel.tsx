@@ -53,7 +53,11 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
       .updateSettings(patch)
       .then(() => queryClient.invalidateQueries({ queryKey: ["settings"] }))
       .catch((caught) => {
-        setSaveError(caught instanceof Error ? caught.message : "Could not save that preference.");
+        setSaveError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save audio language. Try again.",
+        );
       });
   };
 
@@ -97,7 +101,7 @@ export function PlaybackPanel({ admin }: { admin: boolean }) {
         <SettingsCard>
           <SettingsRow
             label="Online player"
-            description="Adds Watch online to titles, streamed from Vidy."
+            description="Adds a “Watch online” button on titles using Vidy (external stream)."
           >
             <SettingsSwitch
               label="Online player"

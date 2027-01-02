@@ -17,11 +17,11 @@ const {
   FLUX_RELEASE_VERSION = "",
   FLUX_BUILD_NUMBER = "",
 } = process.env;
-const tasks = ["test", "package", "app", "ios", "ios-check"];
+const tasks = ["test", "package", "app"];
 const task = process.argv[2];
 const workflowFile = "macos-runner.yml";
 // The artifact each packaging task uploads.
-const artifacts = { package: "macos", app: "mac-app", ios: "ios" };
+const artifacts = { package: "macos", app: "mac-app" };
 // Rust runs stay on main so every PR shares their compile cache.
 const ref = ["test", "package"].includes(task) ? "main" : process.env.GITHUB_HEAD_REF || "main";
 const pickupLimit = 30 * 60_000;

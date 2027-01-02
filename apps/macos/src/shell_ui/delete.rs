@@ -36,8 +36,20 @@ impl PlayerView {
             .unwrap_or_else(|| "this title".into());
         let what = match (&key, paths.len()) {
             (TitleKey::Movie(_), _) => "its video file".to_string(),
-            (TitleKey::Show(_), 1) => "its 1 episode file".to_string(),
+            (TitleKey::Show(_), 1) => "its episode file".to_string(),
             (TitleKey::Show(_), n) => format!("all {n} episode files"),
+        };
+        let is_show = matches!(&key, TitleKey::Show(_));
+        let is_plural = is_show && paths.len() != 1;
+        let move_note = if is_show {
+            format!(
+                "Flux moves {what} (and any empty season or show folders) for “{title}” to the Trash and removes it from your library. You can restore {} from the Trash in Finder.",
+                if is_plural { "them" } else { "it" }
+            )
+        } else {
+            format!(
+                "Flux moves {what} for “{title}” to the Trash and removes it from your library. You can restore it from the Trash in Finder."
+            )
         };
         let preview: Vec<AnyElement> = paths
             .iter()
@@ -57,7 +69,7 @@ impl PlayerView {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(crate::ui::surface::body(format!("Flux moves {what} for “{title}” to the Trash and removes it from your library. You can restore it from the Trash in Finder.")))
+            .child(crate::ui::surface::body(move_note))
             .child(
                 div()
                     .px(px(12.))
@@ -158,7 +170,7 @@ impl PlayerView {
         }
         self.catalog.delete_items(&removed);
         if failed > 0 {
-            self.metadata_message = format!("Couldn’t move {failed} file{} to the Trash. Check that the drive is connected and writable.", if failed == 1 { "" } else { "s" });
+            self.metadata_message = format!("Couldn’t move {failed} file{} to the Trash. Check that the drive is connected and not read-only.", if failed == 1 { "" } else { "s" });
         }
         if matches!(self.screen, Screen::Movie(_) | Screen::Show(_)) && failed == 0 {
             self.screen = Screen::Home;

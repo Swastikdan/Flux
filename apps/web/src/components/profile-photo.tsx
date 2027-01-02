@@ -69,7 +69,11 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
       await queryClient.invalidateQueries({ queryKey: ["users"] });
       await queryClient.invalidateQueries({ queryKey: ["account"] });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not save the photo.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not save the profile photo. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -82,7 +86,11 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
       const avatar = await prepareAvatar(file);
       await save(avatar);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not read that image.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not read that image. Try a JPEG or PNG.",
+      );
     } finally {
       if (inputRef.current) inputRef.current.value = "";
     }
@@ -120,7 +128,7 @@ export function ProfilePhotoEditor({ user }: { user?: AccountUser }) {
           {user?.avatar && (
             <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => void save(null)}>
               <Trash2 size={14} />
-              Remove
+              Remove photo
             </Button>
           )}
         </div>

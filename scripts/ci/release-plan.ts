@@ -36,7 +36,6 @@ export function reusableJobs(files: string[], targets: Targets) {
     worker: only("tv"),
     mac_tests: only("tv", "mobile"),
     android: targets.mobile && only("tv", "macos"),
-    ios: targets.mobile && only("tv", "macos"),
     windows: targets.server && only("tv", "mobile", "macos"),
     tv: targets.tv && only("mobile", "macos"),
     linux: targets.server && only("tv", "mobile", "macos"),
@@ -111,7 +110,6 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
         mac_tests: "macOS tests",
         mac_app: "Mac app",
         android: "Android checks",
-        ios: "iOS simulator",
         windows: "Windows check",
       };
       for (const key of Object.keys(checks) as (keyof typeof checks)[]) {

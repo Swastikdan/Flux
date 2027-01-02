@@ -10,6 +10,7 @@ internal import NitroUIRenderer
 // destroy joins that thread. Discard queued events from a superseded load.
 private final class Events {
   weak var video: HybridFluxVideo?
+  var tracksPending = false
 }
 
 private func receive(_ context: UnsafeMutableRawPointer?, _ kind: Int32,
@@ -194,7 +195,15 @@ final class HybridFluxVideo: HybridFluxVideoSpec {
       try? onState?.callSync("ready")
     case "paused-for-cache" where loaded:
       try? onState?.callSync(number == 0 ? "ready" : "buffering")
-    case "changed:track-list", "sid", "changed:sid", "aid", "changed:aid": try? onState?.callSync("tracks")
+    case "changed:track-list", "sid", "changed:sid", "aid", "changed:aid":
+      // Ready reads the initial tracks. A single selection can then change
+      // several observed properties before the next main queue turn.
+      guard loaded, !events.tracksPending else { return }
+      events.tracksPending = true
+      DispatchQueue.main.async { [weak events] in
+        events?.tracksPending = false
+        try? events?.video?.onState?.callSync("tracks")
+      }
     case "duration": duration = max(0, number)
     case "time-pos":
       let now = ProcessInfo.processInfo.systemUptime

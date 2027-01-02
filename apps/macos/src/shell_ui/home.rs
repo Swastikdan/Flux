@@ -421,7 +421,7 @@ impl PlayerView {
         empty_state(
             Icon::Film,
             "No titles yet",
-            "Your folders don't contain any movies or episodes Flux recognizes. Add a folder with video files, or rescan after copying some in.",
+            "No recognized movies or shows were found in your folders. Add a folder with video files, or rescan after adding files.",
             Some(actions.into_any_element()),
         )
         .into_any_element()

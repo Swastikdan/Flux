@@ -128,7 +128,7 @@ impl PlayerView {
             Menu::Speed => "Speed",
             Menu::Chapters => "Chapters",
             Menu::SubtitleSearch => "Search subtitles",
-            Menu::SubtitleStyle => "Subtitles Settings",
+            Menu::SubtitleStyle => "Subtitle settings",
         };
         let header = div()
             .relative()
@@ -337,7 +337,7 @@ impl PlayerView {
                     .child(self.settings_row(
                         "set-sub-style",
                         Icon::Cog,
-                        "Subtitles Settings",
+                        "Subtitle settings",
                         String::new(),
                         cx,
                         Menu::SubtitleStyle,
@@ -379,7 +379,7 @@ impl PlayerView {
                     .child(divider())
                     .child(self.stepper(
                         "sub-delay",
-                        "Sync",
+                        "Delay",
                         signed_seconds(self.state.subtitle_delay),
                         cx,
                         |this| this.nudge_subtitle_delay(-0.1),

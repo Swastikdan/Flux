@@ -140,8 +140,8 @@ function LibraryRoute() {
       <Page>
         <State
           icon={FolderOpen}
-          title="Couldn't load the library"
-          body="Is Flux running on this machine?"
+          title="Could not load library"
+          body="Check that the server is running and reachable, then refresh."
         />
       </Page>
     );
@@ -157,8 +157,8 @@ function LibraryRoute() {
           }
           body={
             kindIsAll
-              ? "Your folders don't contain any movies or episodes Flux recognizes. Add a folder with video files, or rescan after copying some in."
-              : "The other titles in your library are still available."
+              ? "No movies or TV shows were found. Add a library folder or rescan after adding video files."
+              : "Switch to All to see the rest of your library."
           }
           action={
             kindIsAll ? (
@@ -168,7 +168,7 @@ function LibraryRoute() {
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[11.5px] font-semibold text-accent-foreground transition-colors hover:bg-accent/88"
                 >
                   <Plus size={14} aria-hidden />
-                  Add a library
+                  Add library
                 </Link>
               ) : undefined
             ) : (
@@ -177,7 +177,7 @@ function LibraryRoute() {
                 params={{ kind: "all" }}
                 className="inline-flex h-9 items-center rounded-full border border-border bg-surface px-4 text-[11.5px] font-semibold text-foreground transition-colors hover:bg-surface-secondary"
               >
-                Back to the library
+                Show all titles
               </Link>
             )
           }

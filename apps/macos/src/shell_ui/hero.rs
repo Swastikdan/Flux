@@ -63,7 +63,10 @@ impl PlayerView {
                     key: TitleKey::Show(show.key.clone()),
                     title: show.title.clone(),
                     meta: vec![
-                        format!("{} episodes", show.episodes().count()),
+                        {
+                            let n = show.episodes().count();
+                            format!("{n} episode{}", if n == 1 { "" } else { "s" })
+                        },
                         "TV Show".into(),
                     ],
                     image: show.backdrop.clone().or(show.poster.clone()),

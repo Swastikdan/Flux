@@ -9,6 +9,32 @@ export type PlaybackSource = (DirectSource | LiveSource) & {
   startAt: number
 }
 
+// Open the file while checking the server. Only the initial seek and unpause
+// depend on the checkpoint, and a late reply must never move an active player.
+export function localPlayback(
+  url: string,
+  startAt: number,
+  watch?: Promise<{ position: number; duration: number; played: boolean } | null>,
+): PlaybackSource & { resume?: Promise<number> } {
+  const source = { kind: 'local' as const, url, startAt, headers: {} }
+  if (!watch) return source
+  const resume = new Promise<number>((resolve) => {
+    const timer = setTimeout(() => resolve(startAt), 2_000)
+    watch.then(
+      (checkpoint) => {
+        clearTimeout(timer)
+        if (!checkpoint || !(checkpoint.duration > 0)) return resolve(startAt)
+        resolve(checkpoint.played ? 0 : Math.min(checkpoint.duration, checkpoint.position))
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(startAt)
+      },
+    )
+  })
+  return { ...source, resume }
+}
+
 export function mobileFallbackQuality(qualities: readonly string[]) {
   return ['720', '480', '360'].find((quality) => qualities.includes(quality))
 }

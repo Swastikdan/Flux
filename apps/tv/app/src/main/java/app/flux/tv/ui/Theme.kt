@@ -16,13 +16,13 @@ import androidx.tv.material3.darkColorScheme
 import app.flux.tv.R
 import app.flux.tv.core.Device
 
-/** Flux's one brand face on every app: Archivo, with Black for display titles. */
-val Archivo = FontFamily(
-    Font(R.font.archivo_regular, FontWeight.Normal),
-    Font(R.font.archivo_medium, FontWeight.Medium),
-    Font(R.font.archivo_bold, FontWeight.SemiBold),
-    Font(R.font.archivo_bold, FontWeight.Bold),
-    Font(R.font.archivo_black, FontWeight.Black),
+/** Flux's one brand face on every app: Schibsted Grotesk, with Black for display titles. */
+val SchibstedGrotesk = FontFamily(
+    Font(R.font.schibsted_grotesk_regular, FontWeight.Normal),
+    Font(R.font.schibsted_grotesk_medium, FontWeight.Medium),
+    Font(R.font.schibsted_grotesk_bold, FontWeight.SemiBold),
+    Font(R.font.schibsted_grotesk_bold, FontWeight.Bold),
+    Font(R.font.schibsted_grotesk_black, FontWeight.Black),
 )
 
 /**
@@ -64,31 +64,31 @@ object Motion {
     val exit get() = if (Device.lowRam) 70 else 110
 }
 
-private fun TextStyle.archivo(weight: FontWeight? = null) =
-    copy(fontFamily = Archivo, fontWeight = weight ?: fontWeight, letterSpacing = 0.sp)
+private fun TextStyle.schibstedGrotesk(weight: FontWeight? = null) =
+    copy(fontFamily = SchibstedGrotesk, fontWeight = weight ?: fontWeight, letterSpacing = 0.sp)
 
 private val FluxTypography = Typography().run {
     Typography(
-        displayLarge = displayLarge.archivo(FontWeight.Black),
-        displayMedium = displayMedium.archivo(FontWeight.Black),
-        displaySmall = displaySmall.archivo(FontWeight.Bold),
-        headlineLarge = headlineLarge.archivo(FontWeight.Bold),
-        headlineMedium = headlineMedium.archivo(FontWeight.Bold),
-        headlineSmall = headlineSmall.archivo(FontWeight.Bold),
-        titleLarge = titleLarge.archivo(FontWeight.Bold),
-        titleMedium = titleMedium.archivo(FontWeight.Bold),
-        titleSmall = titleSmall.archivo(FontWeight.Medium),
-        bodyLarge = bodyLarge.archivo(FontWeight.Normal),
-        bodyMedium = bodyMedium.archivo(FontWeight.Normal),
-        bodySmall = bodySmall.archivo(FontWeight.Normal),
-        labelLarge = labelLarge.archivo(FontWeight.Medium),
-        labelMedium = labelMedium.archivo(FontWeight.Medium),
-        labelSmall = labelSmall.archivo(FontWeight.Medium),
+        displayLarge = displayLarge.schibstedGrotesk(FontWeight.Black),
+        displayMedium = displayMedium.schibstedGrotesk(FontWeight.Black),
+        displaySmall = displaySmall.schibstedGrotesk(FontWeight.Bold),
+        headlineLarge = headlineLarge.schibstedGrotesk(FontWeight.Bold),
+        headlineMedium = headlineMedium.schibstedGrotesk(FontWeight.Bold),
+        headlineSmall = headlineSmall.schibstedGrotesk(FontWeight.Bold),
+        titleLarge = titleLarge.schibstedGrotesk(FontWeight.Bold),
+        titleMedium = titleMedium.schibstedGrotesk(FontWeight.Bold),
+        titleSmall = titleSmall.schibstedGrotesk(FontWeight.Medium),
+        bodyLarge = bodyLarge.schibstedGrotesk(FontWeight.Normal),
+        bodyMedium = bodyMedium.schibstedGrotesk(FontWeight.Normal),
+        bodySmall = bodySmall.schibstedGrotesk(FontWeight.Normal),
+        labelLarge = labelLarge.schibstedGrotesk(FontWeight.Medium),
+        labelMedium = labelMedium.schibstedGrotesk(FontWeight.Medium),
+        labelSmall = labelSmall.schibstedGrotesk(FontWeight.Medium),
     )
 }
 
-/** Hero title when a title has no logo artwork: Archivo Black, tight, title case. */
-val DisplayTitle = TextStyle(fontFamily = Archivo, fontWeight = FontWeight.Black, fontSize = 48.sp, lineHeight = 52.sp, letterSpacing = (-1.2).sp)
+/** Hero title when a title has no logo artwork: Schibsted Grotesk Black, tight, title case. */
+val DisplayTitle = TextStyle(fontFamily = SchibstedGrotesk, fontWeight = FontWeight.Black, fontSize = 48.sp, lineHeight = 52.sp, letterSpacing = (-1.2).sp)
 
 @Composable
 fun FluxTheme(content: @Composable () -> Unit) {

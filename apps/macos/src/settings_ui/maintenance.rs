@@ -74,7 +74,7 @@ impl PlayerView {
                             "Local data cleared. Rescanning your libraries…".into()
                         } else {
                             format!(
-                                "Catalog cleared and rescanning. Couldn’t clear {}.",
+                                "Local data cleared and rescanning. Couldn’t delete: {}.",
                                 errors.join("; ")
                             )
                         }
@@ -98,7 +98,7 @@ impl PlayerView {
         window.open_dialog(cx, move |dialog, _, _| {
             let view = view.clone();
             let body = crate::ui::surface::body(
-                "Watch progress, matches and cached artwork are removed and can’t be restored. Libraries, folders and preferences stay.",
+                "Watch history, progress, matches, downloaded skip markers, cached artwork, and previews are removed and can’t be undone. Libraries, folders, lists, custom skip markers, and settings stay.",
             );
             let footer = div()
                 .flex()

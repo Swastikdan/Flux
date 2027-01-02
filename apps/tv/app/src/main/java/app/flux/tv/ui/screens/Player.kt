@@ -73,7 +73,7 @@ import app.flux.tv.core.ServerSession
 import app.flux.tv.server.PlayInfo
 import app.flux.tv.server.Playback
 import app.flux.tv.server.Segment
-import app.flux.tv.ui.Archivo
+import app.flux.tv.ui.SchibstedGrotesk
 import app.flux.tv.ui.ErrorView
 import app.flux.tv.ui.Loading
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +90,7 @@ fun PlayerScreen(serverId: String, fileId: Int, onClose: () -> Unit, onPlay: (In
     BackHandler(onBack = onClose)
     val session = Flux.server(serverId)
     if (session == null) {
-        ErrorView("This server session is no longer available.", onClose)
+        ErrorView("This server is no longer connected.", onClose, retryLabel = "Go back")
         return
     }
     var attempt by remember { mutableIntStateOf(0) }
@@ -106,7 +106,7 @@ fun PlayerScreen(serverId: String, fileId: Int, onClose: () -> Unit, onPlay: (In
     val info = result
     when {
         info == null -> Loading()
-        info.isFailure -> ErrorView(info.exceptionOrNull()?.message ?: "Could not start playback.", { attempt++ })
+        info.isFailure -> ErrorView(info.exceptionOrNull()?.message ?: "Could not start playback.", { attempt++ }, retryLabel = "Retry playback")
         else -> VideoPlayer(session, info.getOrThrow(), onClose, onPlay)
     }
 }
@@ -264,7 +264,7 @@ internal fun VideoPlayer(
             }
 
             override fun onPlayerError(failure: PlaybackException) {
-                error = failure.localizedMessage ?: "This file could not be played on this TV."
+                error = failure.localizedMessage ?: "This TV could not play this file."
             }
         }
         player.addListener(listener)
@@ -455,7 +455,7 @@ internal fun VideoPlayer(
                 cues,
                 style = TextStyle(
                     color = Color.White,
-                    fontFamily = Archivo,
+                    fontFamily = SchibstedGrotesk,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
@@ -482,7 +482,7 @@ internal fun VideoPlayer(
                 ) {
                     Text(
                         "Watch ${segment.kind} (←)",
-                        style = TextStyle(color = Color.White, fontFamily = Archivo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        style = TextStyle(color = Color.White, fontFamily = SchibstedGrotesk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                         modifier = Modifier
                             .background(Color(0xCC27272A), RoundedCornerShape(50))
                             .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -503,7 +503,7 @@ internal fun VideoPlayer(
                         )
                         Text(
                             "Skip ${segment.kind} · ${secs}s (OK)",
-                            style = TextStyle(color = Color.Black, fontFamily = Archivo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                            style = TextStyle(color = Color.Black, fontFamily = SchibstedGrotesk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.padding(horizontal = 18.dp),
                         )
                     }
@@ -511,7 +511,7 @@ internal fun VideoPlayer(
             } else {
                 Text(
                     "Press OK to skip ${segment.kind}",
-                    style = TextStyle(color = Color.Black, fontFamily = Archivo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                    style = TextStyle(color = Color.Black, fontFamily = SchibstedGrotesk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 40.dp, bottom = 40.dp)
@@ -524,13 +524,14 @@ internal fun VideoPlayer(
         if (error != null || stopped) {
             Box(Modifier.fillMaxSize().background(Color(0xCC000000))) {
                 ErrorView(
-                    if (stopped) "The server owner stopped this playback." else error!!,
+                    if (stopped) "The server owner stopped this video." else error!!,
                     onRetry = {
                         error = null
                         stopped = false
                         player.prepare()
                         player.play()
                     },
+                    retryLabel = "Retry playback",
                 )
             }
         } else if (controls) {
@@ -632,7 +633,7 @@ internal object SleepTimer {
     fun expired() = until > 0 && System.currentTimeMillis() >= until
 
     fun label(): String = when (mode) {
-        Mode.OFF -> "Sleep off"
+        Mode.OFF -> "Sleep: off"
         Mode.END_OF_EPISODE -> "Sleep: end of episode"
         else -> "Sleep: ${((until - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min"
     }

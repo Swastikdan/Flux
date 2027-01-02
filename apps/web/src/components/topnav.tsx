@@ -55,7 +55,7 @@ function resolvePageTitle(
   if (pathname.startsWith("/settings")) return "Settings";
   if (pathname.startsWith("/admin")) return "Settings";
   if (pathname.startsWith("/account")) return "Settings";
-  if (pathname.startsWith("/add-library")) return "Add a library";
+  if (pathname.startsWith("/add-library")) return "Add library";
   if (pathname.startsWith("/setup")) return "Setup";
   if (pathname.startsWith("/connect")) return "Server";
   if (pathname.startsWith("/watch")) return titleDataName || "Now playing";
@@ -116,7 +116,7 @@ export function TopNav() {
   };
 
   useEffect(() => {
-    document.title = pageTitle ? `${pageTitle} · Flux` : "Flux · Personal Media";
+    document.title = pageTitle ? `${pageTitle} · Flux` : "Flux";
   }, [pageTitle]);
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export function TopNav() {
       event.preventDefault();
       if (pathname.startsWith("/search")) {
         document
-          .querySelector<HTMLInputElement>('input[aria-label="Search your films and shows"]')
+          .querySelector<HTMLInputElement>('input[aria-label="Search movies, TV shows, and people"]')
           ?.focus();
         return;
       }

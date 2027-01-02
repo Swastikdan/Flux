@@ -1,17 +1,18 @@
 import { desktop, pageGutter } from '@/desktop'
 import { useDesktopHeader } from '@/desktop-header'
+import { FormInput } from '@/components/FormInput'
 import { DeviceVideoRow } from '@/components/DeviceVideoRow'
 import { useSmartDownloads } from '@/smart-downloads'
 import { Fragment } from 'react'
 import { useLabs, homeSections } from '@/labs'
 import { ReleaseRows } from '@/components/ReleaseRows'
 import { useHeroLayout } from '@/responsive'
-import { useQuery } from '@tanstack/react-query'
+import { useIsRestoring, useQuery } from '@tanstack/react-query'
 import {
   ScrollView,
   ScrollViewContent,
-  TextInput,
   View,
+  useKeyboardInset,
   useSafeAreaInsets,
   type ViewRef,
 } from 'nitro-ui-renderer'
@@ -26,21 +27,11 @@ import {
   type Title,
 } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
-import { fetchOnlineHome, fetchOnlineTrending } from '@/online'
+import { catalogQuery, fetchOnlineHome } from '@/online'
 import { queryKeys } from '@/query'
 import { watchMoodOption } from '@/watchlist'
 import { warmTitleArt } from '@/components/MediaCard'
-import {
-  artworkColor,
-  artworkPalette,
-  heroArtwork,
-  LOGO_SIZE,
-  cachedArtworkColor,
-  isArtworkCached,
-  posterUrl,
-  warmArtwork,
-  type ArtworkPalette,
-} from '@/remote-image'
+import { artworkPalette, type ArtworkPalette } from '@/remote-image'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
 import { resumeItem } from '@/resume-item'
 import { useOpenSettings } from '@/settings-nav'
@@ -73,6 +64,7 @@ export function HomeScreen() {
   const openSettings = useOpenSettings()
   const { wide, heroHeight } = useHeroLayout()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const colors = useColors()
   const { activeTab, showTab } = useTabSwitcher()
   const [focused, setFocused] = useState(() => navigation.isFocused())
@@ -245,20 +237,14 @@ export function HomeScreen() {
   const fullHome = discover && preferences.familyLevel === 'off'
   const { metadataLanguage, metadataRegion } = preferences
   const home = useQuery({
-    queryKey: queryKeys.onlineHome(metadataLanguage, metadataRegion),
+    queryKey: queryKeys.onlineHome(metadataLanguage, metadataRegion, preferences.familyRegion),
     queryFn: ({ signal }) => fetchOnlineHome(metadataLanguage, metadataRegion, signal),
     enabled: active && online && fullHome,
     retry: false,
   })
   const trending = useQuery({
-    queryKey: queryKeys.onlineTrending(
-      preferences.metadataLanguage,
-      preferences.familyLevel,
-      preferences.familyRegion,
-    ),
-    queryFn: () => fetchOnlineTrending(false, preferences.familyLevel),
+    ...catalogQuery(preferences.familyLevel),
     enabled: active && online && preferences.metadataEnabled && !fullHome,
-    retry: false,
   })
   const discoveryRows = useMemo(() => {
     if (!preferences.metadataEnabled) return []
@@ -308,64 +294,10 @@ export function HomeScreen() {
   )
 
   const firstHero = heroItems[0]
-  const { path: firstHeroArt, url: firstHeroArtUrl } = heroArtwork(firstHero, wide)
-  const firstHeroAlreadyWarm = Boolean(
-    firstHero &&
-      (!firstHeroArtUrl || isArtworkCached(firstHeroArtUrl)) &&
-      (!firstHeroArt || cachedArtworkColor(firstHeroArt)),
-  )
-  const [warmedHeroId, setWarmedHeroId] = useState<string | null>(null)
+  const restoring = useIsRestoring()
   const initialCatalogPending =
     (localEnabled && localCatalogLoading) ||
     (serverSelected && serverStatus === 'loading' && !serverHome)
-
-  useEffect(() => {
-    if (
-      initialCatalogPending ||
-      !firstHero ||
-      !online ||
-      firstHeroAlreadyWarm ||
-      warmedHeroId === firstHero.id
-    ) {
-      return
-    }
-    let live = true
-    const finish = () => {
-      if (live) setWarmedHeroId(firstHero.id)
-    }
-    const timer = setTimeout(finish, 2500)
-    const tasks: Promise<unknown>[] = []
-    if (firstHeroArtUrl) {
-      tasks.push(warmArtwork(firstHeroArtUrl).catch(() => undefined))
-    }
-    if (firstHeroArt) {
-      tasks.push(artworkColor(firstHeroArt).catch(() => undefined))
-    }
-    if (firstHero.logoPath) {
-      tasks.push(warmArtwork(posterUrl(firstHero.logoPath, LOGO_SIZE)).catch(() => undefined))
-    }
-    void Promise.allSettled(tasks).then(finish)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [
-    initialCatalogPending,
-    firstHero,
-    firstHeroArt,
-    firstHeroArtUrl,
-    firstHeroAlreadyWarm,
-    warmedHeroId,
-    online,
-  ])
-
-  const heroWarming = Boolean(
-    !initialCatalogPending &&
-      firstHero &&
-      online &&
-      !firstHeroAlreadyWarm &&
-      warmedHeroId !== firstHero.id,
-  )
 
   const showVideos = localEnabled && preferences.familyLevel === 'off' && device.videos.length > 0
   const hasContent =
@@ -378,7 +310,7 @@ export function HomeScreen() {
     localShelf.length ||
     serverShelves?.some((row) => row.items.length)
   const awaitingCatalog =
-    initialCatalogPending || heroWarming || (!hasContent && discover && discovery.isLoading)
+    initialCatalogPending || (!hasContent && discover && (restoring || discovery.isLoading))
   useDesktopHeader(
     desktop
       ? {
@@ -389,7 +321,7 @@ export function HomeScreen() {
   )
   const cachedWatchlist = watchlistItems.length > 0 && homeOrder.includes('watchlist')
   const waitingForHero =
-    awaitingCatalog || (cachedWatchlist && discover && discovery.isLoading && !firstHero)
+    awaitingCatalog || (cachedWatchlist && discover && (restoring || discovery.isLoading) && !firstHero)
   const remoteFailure =
     serverSelected && !serverHome && serverStatus === 'error'
       ? {
@@ -541,7 +473,8 @@ export function HomeScreen() {
             layout={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingHorizontal: 14 }}
             style={{ background: colors.surface, cornerRadius: 14 }}
           >
-            <TextInput
+            <FormInput
+              kind="url"
               key={urlKey}
               defaultValue={urlInput}
               placeholder="https://example.com/video.mp4"
@@ -678,7 +611,7 @@ export function HomeScreen() {
                 />
               </View>
             ) : null}
-            {!desktop ? <View layout={{ height: insets.bottom + tabBarHeight + 32 }} /> : null}
+            {!desktop ? <View layout={{ height: insets.bottom + Math.max(keyboardInset, tabBarHeight) + 32 }} /> : null}
           </ScrollViewContent>
         </ScrollView>
       </PullToRefresh>

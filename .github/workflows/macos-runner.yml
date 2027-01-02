@@ -12,7 +12,7 @@ on:
     inputs:
       task:
         type: choice
-        options: [test, package, app, ios, ios-check]
+        options: [test, package, app]
         required: true
       sha:
         type: string
@@ -43,38 +43,6 @@ jobs:
       sha: ${{ inputs.sha }}
       version: ${{ inputs.version }}
       build_number: ${{ inputs.build_number }}
-
-  ios:
-    name: iOS
-    if: inputs.task == 'ios' || inputs.task == 'ios-check'
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
-      FLUX_RELEASE_VERSION: ${{ inputs.version }}
-      FLUX_BUILD_NUMBER: ${{ inputs.build_number }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.sha }}
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-          no-cache: true
-      - run: bun install --frozen-lockfile
-        env:
-          SKIP_FFMPEG: "true"
-      - name: Build the iPhone and iPad app
-        run: bash scripts/ci/macos-release.sh "$TASK"
-        env:
-          TASK: ${{ inputs.task }}
-      - uses: actions/upload-artifact@v7
-        if: inputs.task == 'ios'
-        with:
-          name: ios
-          path: dist/release-mac/*.ipa
-          retention-days: 1
-          if-no-files-found: error
 
   macos:
     name: macOS ${{ inputs.task }}

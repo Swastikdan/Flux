@@ -131,7 +131,7 @@ export function SeriesDownloadModal({
                       onClick={() => setSelectedIds(allSelected ? [] : downloadableIds)}
                       className="text-xs font-semibold text-accent hover:underline"
                     >
-                      {allSelected ? "Clear" : "Select all"}
+                      {allSelected ? "Clear selection" : "Select all"}
                     </button>
                   </div>
 

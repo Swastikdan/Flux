@@ -34,9 +34,10 @@ export function TitleRemoveModal({
             </Modal.Header>
             <Modal.Body>
               <p className="text-sm leading-relaxed text-muted">
-                The original video files move to the system Trash and the title is removed from
-                Flux. If the recycle bin is disabled in server settings, they are deleted
-                permanently instead.
+                Original video files move to the Trash (or{" "}
+                <code className="font-mono">.flux/trash</code>), and the title is removed from Flux.
+                If “Move removed files to the Trash” is off in Settings → Maintenance, they are
+                deleted permanently.
                 {item.kind === "series" ? " The files for its episodes are removed too." : ""}
               </p>
               {deleteMutation.isError && (

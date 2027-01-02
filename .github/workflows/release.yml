@@ -259,48 +259,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  ios:
-    name: iOS unsigned IPA
-    needs: plan
-    if: needs.plan.outputs.mobile == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 200
-    permissions:
-      actions: write
-      contents: read
-    env:
-      RELEASE_SHA: ${{ github.sha }}
-      FLUX_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
-      FLUX_BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      # GitHub-hosted macOS runner first, with CircleCI as the fallback.
-      - name: Build on GitHub
-        id: github
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/macos-handoff.mjs ios
-      - name: Build on CircleCI
-        if: steps.github.outputs.runner == 'circleci'
-        env:
-          CIRCLECI_TOKEN: ${{ secrets.CIRCLECI_TOKEN }}
-          CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
-          CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
-        run: node scripts/ci/circleci-macos.mjs ios
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ios
-          path: dist/release-mac/*.ipa
-          retention-days: 1
-          if-no-files-found: error
-
   windows:
     name: Backend (windows-x64)
     needs: plan
@@ -448,13 +406,12 @@ jobs:
     permissions:
       actions: read
       contents: write
-    needs: [plan, android, ios, tv, backend-linux, windows, macos, mac-app]
+    needs: [plan, android, tv, backend-linux, windows, macos, mac-app]
     if: |
       always() && !cancelled() &&
       needs.plan.outputs.any == 'true' &&
       needs.plan.result == 'success' &&
       (needs.plan.outputs.mobile != 'true' || needs.android.result == 'success' || needs.plan.outputs.android != '') &&
-      (needs.plan.outputs.mobile != 'true' || needs.ios.result == 'success') &&
       (needs.plan.outputs.server != 'true' || needs.windows.result == 'success') &&
       (needs.plan.outputs.tv != 'true' || needs.tv.result == 'success' || needs.plan.outputs.tv_reuse != '') &&
       (needs.plan.outputs.server != 'true' || needs.backend-linux.result == 'success' || needs.plan.outputs.linux != '') &&
@@ -483,7 +440,7 @@ jobs:
             gh run download "$RUN_ID" --name "$artifact" --dir release
           done
       - uses: actions/download-artifact@v8
-        if: needs.ios.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success' || needs.tv.result == 'success' || needs.backend-linux.result == 'success' || needs.macos.result == 'success' || needs.mac-app.result == 'success'
+        if: needs.windows.result == 'success' || needs.android.result == 'success' || needs.tv.result == 'success' || needs.backend-linux.result == 'success' || needs.macos.result == 'success' || needs.mac-app.result == 'success'
         with:
           path: release
           merge-multiple: true
@@ -503,7 +460,6 @@ jobs:
             fi
           }
           if [ "$BUILD_ANDROID" = true ]; then
-            require_asset "Flux-iOS-${FLUX_RELEASE_VERSION}-unsigned.ipa"
             require_asset phone.txt
             if [[ -f Flux-Android.js ]]; then
               require_asset Flux-Android.js
@@ -562,11 +518,11 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           cd release
-          files=(*.ipa *.zip *.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt)
+          files=(*.zip *.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt)
           [ ${#files[@]} -gt 0 ]
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
-          assets=(release/*.ipa release/*.zip release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
+          assets=(release/*.zip release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
           if compgen -G 'carried/*.dmg' >/dev/null; then
             (cd carried && sha256sum -- *.dmg) >> release/SHA256SUMS
             assets+=(carried/*.dmg)

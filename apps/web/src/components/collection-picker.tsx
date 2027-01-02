@@ -34,7 +34,11 @@ export function CollectionPicker({
       await refresh();
       onOpenChange(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not add to collection.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : `Could not add “${item.name}” to this collection. Try again.`,
+      );
     } finally {
       setBusy(false);
     }
@@ -51,7 +55,11 @@ export function CollectionPicker({
       await refresh();
       onOpenChange(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the collection.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not create the collection. Check your connection and try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -98,7 +106,7 @@ export function CollectionPicker({
                   className="h-10 shrink-0 px-3 text-[11px] font-semibold"
                 >
                   <Plus size={13} />
-                  Create
+                  Create &amp; add
                 </Button>
               </form>
 
@@ -136,7 +144,7 @@ export function CollectionPicker({
                 ))}
                 {!collections.isLoading && (collections.data?.collections.length ?? 0) === 0 && (
                   <li className="px-3 py-5 text-center text-[11px] text-muted">
-                    No collections yet. Create the first one above.
+                    No collections yet. Enter a name to create one.
                   </li>
                 )}
               </ul>

@@ -94,11 +94,11 @@ function HomeRoute() {
       <Page>
         <State
           icon={FolderPlus}
-          title="Home failed to load"
-          body="The server didn't answer. Is Flux running?"
+          title="Could not load Home"
+          body="The server did not respond. Check that Flux is running and reachable."
           action={
             <Link to="/connect">
-              <Button>Choose a server</Button>
+              <Button>Change server</Button>
             </Link>
           }
         />
@@ -116,16 +116,16 @@ function HomeRoute() {
       {empty ? (
         <State
           icon={FolderPlus}
-          title={administrator ? "Welcome to Flux" : "No titles shared yet"}
+          title={administrator ? "No libraries yet" : "No titles shared yet"}
           body={
             administrator
-              ? "Add your movie and TV folders to build your library."
+              ? "Add a movie or TV library to start watching."
               : "Your administrator can share libraries, folders, or individual titles with your account."
           }
           action={
             administrator && (
               <Link to="/add-library">
-                <Button>Add a library</Button>
+                <Button>Add library</Button>
               </Link>
             )
           }

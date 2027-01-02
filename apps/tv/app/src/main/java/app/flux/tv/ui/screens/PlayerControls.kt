@@ -90,9 +90,9 @@ internal fun PlayerControls(
         }
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatTime(position), style = MaterialTheme.typography.titleSmall)
+                Text(formatTime(position), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
                 SeekBar(position, duration, info, onSeek, onToggle, Modifier.focusRequester(seekFocus).focusProperties { down = playFocus }.weight(1f).padding(horizontal = 14.dp))
-                Text("-" + formatTime((duration - position).coerceAtLeast(0)), style = MaterialTheme.typography.titleSmall)
+                Text("-" + formatTime((duration - position).coerceAtLeast(0)), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

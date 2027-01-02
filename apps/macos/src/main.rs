@@ -149,24 +149,24 @@ fn main() {
             })
             .detach();
         mpv::set_app_icon();
-        // Archivo, the web app's UI font (SIL OFL, assets/fonts/OFL.txt).
+        // Schibsted Grotesk, the web app's UI font (SIL OFL, assets/fonts/OFL.txt).
         let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
-            include_bytes!("../assets/fonts/Archivo_400Regular.ttf")
+            include_bytes!("../assets/fonts/SchibstedGrotesk_400Regular.ttf")
                 .as_slice()
                 .into(),
-            include_bytes!("../assets/fonts/Archivo_500Medium.ttf")
+            include_bytes!("../assets/fonts/SchibstedGrotesk_500Medium.ttf")
                 .as_slice()
                 .into(),
-            include_bytes!("../assets/fonts/Archivo_600SemiBold.ttf")
+            include_bytes!("../assets/fonts/SchibstedGrotesk_600SemiBold.ttf")
                 .as_slice()
                 .into(),
-            include_bytes!("../assets/fonts/Archivo_700Bold.ttf")
+            include_bytes!("../assets/fonts/SchibstedGrotesk_700Bold.ttf")
                 .as_slice()
                 .into(),
-            include_bytes!("../assets/fonts/Archivo_800ExtraBold.ttf")
+            include_bytes!("../assets/fonts/SchibstedGrotesk_800ExtraBold.ttf")
                 .as_slice()
                 .into(),
-            include_bytes!("../assets/fonts/Archivo_900Black.ttf")
+            include_bytes!("../assets/fonts/SchibstedGrotesk_900Black.ttf")
                 .as_slice()
                 .into(),
         ];

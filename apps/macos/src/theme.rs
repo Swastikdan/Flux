@@ -85,7 +85,7 @@ pub fn apply_kit_theme(cx: &mut gpui_kit::App) {
     }
     Theme::update(cx, |t| {
         let soft = default_soft();
-        t.font_family = "Archivo".into();
+        t.font_family = "Schibsted Grotesk".into();
         t.font_size = gpui_kit::px(14.);
         t.radius = gpui_kit::px(RADIUS);
         t.radius_lg = gpui_kit::px(RADIUS_LG);

@@ -27,10 +27,10 @@ function TitleRoute() {
       <Page>
         <State
           title="Title not found"
-          body="The requested title could not be loaded from Flux."
+          body="Could not load this title. It may have been removed or the server may be unreachable."
           action={
             <Link to="/">
-              <Button>Back to Home</Button>
+              <Button>Go to Home</Button>
             </Link>
           }
         />

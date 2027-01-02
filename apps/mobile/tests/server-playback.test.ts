@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'bun:test'
 import {
+  localPlayback,
   mobileFallbackQuality,
   playbackClock,
   sharedStart,
@@ -55,6 +56,7 @@ const {
   loadServerTitles,
   loadServerWatch,
   reportServerProgress,
+  searchServer,
   setServerWatched,
 } = await import('@/server/catalog')
 
@@ -70,10 +72,46 @@ const session: ServerSession = {
 const headers = { Authorization: 'Bearer test' }
 const url = 'http://localhost:7010/api/stream/1/transcode'
 
+test('a local file can open before handoff resolves and keeps its position on failure', async () => {
+  const path = '/Movies/Example.mkv'
+  const checkpoint = Promise.withResolvers<{ position: number; duration: number; played: boolean }>()
+  const local = localPlayback(path, 20, checkpoint.promise)
+  expect(playbackRequest(local)).toEqual({ url: path, startAt: 20 })
+  expect(localPlayback(path, 20).resume).toBeUndefined()
+  checkpoint.resolve({ position: 42, duration: 100, played: false })
+  expect(await local.resume).toBe(42)
+  expect(await localPlayback(path, 20, Promise.reject(new Error('offline'))).resume).toBe(20)
+  expect(await localPlayback(path, 20, Promise.resolve(null)).resume).toBe(20)
+  const watched = Promise.resolve({ position: 100, duration: 100, played: true })
+  expect(await localPlayback(path, 20, watched).resume).toBe(0)
+})
+
 test('uses only supported lower qualities for automatic fallback', () => {
   expect(mobileFallbackQuality(['1080', '720', '480'])).toBe('720')
   expect(mobileFallbackQuality(['480', '360'])).toBe('480')
   expect(mobileFallbackQuality([])).toBeUndefined()
+})
+
+test('a superseded search cannot register titles after cancellation or a server change', async () => {
+  const { getTitle } = await import('@/data/catalog')
+  const { setServerSession } = await import('@/server/session')
+  const title = { id: 42, publicId: 'search-42', name: 'Example', kind: 'movie' }
+  jsonResponder = () => ({ titles: [title], episodes: [] })
+  setServerSession(session)
+  try {
+    const controller = new AbortController()
+    const cancelled = searchServer(session, 'example', controller.signal)
+    controller.abort()
+    expect((await cancelled).titles).toEqual([])
+    const previous = searchServer(session, 'example')
+    setServerSession({ ...session, serverId: 'other' })
+    expect((await previous).titles).toEqual([])
+    expect(getTitle('server-search-42')).toBeUndefined()
+    setServerSession(session)
+    expect((await searchServer(session, 'example')).titles[0]?.name).toBe('Example')
+  } finally {
+    setServerSession(null)
+  }
 })
 
 test('reopens converted playback at the requested episode time', () => {

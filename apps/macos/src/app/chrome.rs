@@ -364,7 +364,7 @@ impl PlayerView {
         let time = |text: String| {
             div()
                 .flex_none()
-                .min_w(px(58.))
+                .min_w(px(72.))
                 .text_size(px(18.))
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(white(0.96))
@@ -469,7 +469,7 @@ impl PlayerView {
         let auto_skip = self.auto_skip.as_ref();
         let queued = self.standalone_file && !self.file_queue.is_empty();
         let next = (queued || self.next_episode.is_some()) && visible;
-        let next_label = if queued { "Next Video" } else { "Next Episode" };
+        let next_label = if queued { "Next video" } else { "Next episode" };
         if skip.is_none() && auto_skip.is_none() && !next {
             return None;
         }

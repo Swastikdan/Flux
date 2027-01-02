@@ -17,13 +17,13 @@ export function OwnerStep() {
     <SetupFrame step={0}>
       <StepPanel
         title="Welcome to Flux"
-        description="Create the owner account first. It manages this server, its users and libraries, and you only do this once."
+        description="Create the administrator account for this server. You only do this once."
         footer={
           <a
             href="/connect"
             className="text-[11.5px] font-medium text-muted underline-offset-4 hover:text-foreground hover:underline"
           >
-            Looking for a server? Open Flux Client
+            Connect to an existing server
           </a>
         }
       >
@@ -41,7 +41,11 @@ export function OwnerStep() {
               await accountRequest("/setup/owner", { username, password });
               window.location.replace("/setup");
             } catch (caught) {
-              setError(caught instanceof Error ? caught.message : "Could not create account.");
+              setError(
+                caught instanceof Error
+                  ? caught.message
+                  : "Could not create the account. Check that the server is running and try again.",
+              );
             } finally {
               setBusy(false);
             }
@@ -91,7 +95,7 @@ export function OwnerStep() {
             </p>
           )}
           <Button type="submit" isDisabled={busy} className="h-11 w-full text-[12px] font-semibold">
-            {busy ? "Creating account…" : "Create account and continue"}
+            {busy ? "Creating account…" : "Create account"}
             {!busy && <ArrowRight size={14} />}
           </Button>
         </form>

@@ -106,7 +106,11 @@ export function ConnectScreen({
     } catch (cause) {
       setSwitching(false);
       setBusy(false);
-      setError(cause instanceof Error ? cause.message : "Could not switch servers.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not switch servers. Check the address and try again.",
+      );
     }
   }
 
@@ -117,7 +121,7 @@ export function ConnectScreen({
       .then(finish)
       .catch(() => {
         setSwitching(false);
-        setError("Could not switch to this server.");
+        setError("Could not switch to this server. Check the address and try again.");
       });
   }
 
@@ -132,7 +136,7 @@ export function ConnectScreen({
           <Loader2 size={28} className="animate-spin text-muted" />
           <p className="text-sm font-semibold text-foreground">Switching server…</p>
           <p className="max-w-xs text-center text-xs text-muted">
-            Verifying the new address and rebuilding the connection.
+            Checking the server address and reconnecting.
           </p>
         </div>
       )}
@@ -152,7 +156,7 @@ export function ConnectScreen({
             Choose a server
           </h1>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
-            Point this client at the Mac or home server that holds your film and TV library.
+            Enter the address of the Flux server that holds your movie and TV library.
           </p>
         </div>
 
@@ -209,7 +213,7 @@ export function ConnectScreen({
                             }}
                             className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[10px] font-semibold text-muted transition-colors hover:bg-danger/10 hover:text-danger-soft-foreground"
                           >
-                            Forget
+                            Forget server
                           </button>
                         )}
                       </div>
@@ -222,7 +226,7 @@ export function ConnectScreen({
                 </div>
               )}
               <p className="text-xs text-muted">
-                Open your server’s client link or enter its address.
+                Open your server’s setup link or enter its address.
               </p>
             </div>
             <label htmlFor="flux-server-url" className="block space-y-2">
@@ -257,7 +261,7 @@ export function ConnectScreen({
               {connectedVersion ? (
                 <>
                   <CheckCircle2 size={16} />
-                  Connected
+                  Connect servered
                 </>
               ) : busy ? (
                 <>
@@ -266,7 +270,7 @@ export function ConnectScreen({
                 </>
               ) : (
                 <>
-                  Connect
+                  Connect server
                   <ArrowRight size={16} />
                 </>
               )}
@@ -292,8 +296,8 @@ export function ConnectScreen({
               <ShieldAlert size={14} className="mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-2">
                 <p>
-                  This page is served over HTTPS, so the browser blocks a plain HTTP server. Your
-                  server already serves this same app over HTTP — open it there instead:
+                  This page is served over HTTPS, so the browser blocks plain HTTP servers. If your
+                  server serves Flux over HTTP, open that address directly:
                 </p>
                 <button
                   type="button"
@@ -334,11 +338,9 @@ export function ConnectScreen({
               </p>
             )}
             <p>
-              On your Mac, open{" "}
-              <span className="font-medium text-foreground">
-                Flux → Settings → Network &amp; Access
-              </span>{" "}
-              to see the server address. On Wi-Fi it usually looks like{" "}
+              Open{" "}
+              <span className="font-medium text-foreground">Settings → Network</span> in Flux to see
+              the server address. On Wi-Fi it usually looks like{" "}
               <span className="whitespace-nowrap font-medium text-foreground">
                 http://192.168.1.20:8765
               </span>
@@ -346,9 +348,8 @@ export function ConnectScreen({
             </p>
             {error && (
               <p>
-                Check that Flux is running, LAN access is enabled, both devices are on the same
-                Wi-Fi, and the computer firewall allows Flux. After connecting, sign in with your
-                username and password or a pairing code from your account.
+                Check that Flux is running, network access is turned on, both devices use the same
+                network, and the firewall allows Flux.
               </p>
             )}
             {secure && (
@@ -357,8 +358,8 @@ export function ConnectScreen({
                   size={13}
                   className="mt-0.5 shrink-0 text-warning-soft-foreground/80"
                 />
-                A hosted HTTPS page can only call an HTTPS server. Plain HTTP works when you open
-                Flux directly on your own network.
+                HTTPS pages can only connect to HTTPS servers. For plain HTTP, open the server
+                address directly on your local network.
               </p>
             )}
           </div>

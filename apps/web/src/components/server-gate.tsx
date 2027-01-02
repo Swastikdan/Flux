@@ -263,7 +263,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
             {retrying ? <Loader2 size={14} className="animate-spin" /> : <WifiOff size={14} />}
             {health === "offline"
               ? `Cannot reach ${getApiBase()}. Reconnecting automatically.`
-              : "The server is reachable, but an API request failed. Retrying automatically."}
+              : "The server answered, but a request failed. Retrying automatically."}
           </span>
           <span className="inline-flex items-center gap-3 font-semibold">
             <button
@@ -272,7 +272,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
               disabled={retrying}
               className="inline-flex items-center gap-1 hover:text-muted disabled:opacity-50"
             >
-              <RefreshCw size={13} /> Retry
+              <RefreshCw size={13} /> Retry connection
             </button>
             {/* A stale saved address is the usual cause; dropping it falls
                 back to the server that served this page. */}
@@ -285,7 +285,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
                 }}
                 className="hover:text-muted"
               >
-                Reset server
+                Clear saved server
               </button>
             )}
             {health === "offline" && (

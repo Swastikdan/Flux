@@ -102,7 +102,7 @@ function UserRow({
 }) {
   const restriction =
     user.maxAge === null
-      ? "No maturity limit"
+      ? "No limit"
       : `Maturity up to ${user.maxAge}${user.blockUnrated ? " · unrated blocked" : ""}`;
   return (
     <SettingsItem

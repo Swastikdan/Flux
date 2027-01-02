@@ -33,7 +33,7 @@ impl Render for PlayerView {
             .size_full()
             .relative()
             .overflow_hidden()
-            .font_family("Archivo")
+            .font_family("Schibsted Grotesk")
             // No background: the libmpv surface underneath shows through.
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(Self::on_key_up))

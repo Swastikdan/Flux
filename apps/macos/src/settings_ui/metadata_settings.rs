@@ -28,13 +28,20 @@ impl PlayerView {
             this.update(cx, |this, cx| {
                 this.markers_busy = false;
                 this.markers_message = match (checked, failed) {
-                    (0, _) => "No local files matched to IMDb. Refresh metadata first.".into(),
+                    (0, _) => "No local files are matched yet. Refresh metadata first.".into(),
                     (checked, failed) if checked == failed => {
-                        format!("Couldn’t check markers for {failed} files. Try again.")
+                        format!(
+                            "Couldn’t check markers for {failed} file{}. Try again.",
+                            if failed == 1 { "" } else { "s" }
+                        )
                     }
-                    (_, 0) => format!("Checked {checked} files. Found markers for {found}."),
+                    (_, 0) => format!(
+                        "Checked {checked} file{}. Found markers for {found}.",
+                        if checked == 1 { "" } else { "s" }
+                    ),
                     _ => format!(
-                        "Found markers for {found} of {checked} files. Couldn’t check {failed}."
+                        "Found markers for {found} of {checked} file{}. Couldn’t check {failed}.",
+                        if checked == 1 { "" } else { "s" }
                     ),
                 };
                 cx.notify();
@@ -56,9 +63,15 @@ impl PlayerView {
             let (refreshed, unmatched, interrupted) =
                 crate::metadata::refresh_metadata(&catalog, true);
             if interrupted {
-                format!("Refreshed {refreshed} titles before losing the connection to TMDB.")
+                format!(
+                    "Refreshed {refreshed} title{} before TMDB stopped responding. Try again later.",
+                    if refreshed == 1 { "" } else { "s" }
+                )
             } else {
-                format!("Refreshed {refreshed} titles. {unmatched} couldn’t be matched.")
+                format!(
+                    "Refreshed {refreshed} title{}. {unmatched} couldn’t be matched.",
+                    if refreshed == 1 { "" } else { "s" }
+                )
             }
         });
         cx.spawn(async move |this, cx| {
@@ -99,7 +112,7 @@ impl PlayerView {
             && self.catalog.stored_tmdb_token().is_none();
         let token = if built_in {
             div().child(caption(
-                "Flux includes a TMDB key, so metadata works out of the box.",
+                "Flux includes a TMDB key, so title details load automatically.",
             ))
         } else {
             div()
@@ -169,7 +182,10 @@ impl PlayerView {
                         .on_click(cx.listener(|this, _, _, cx| {
                             if !this.metadata_busy {
                                 this.metadata_message = match this.catalog.clear_tmdb_cache() {
-                                    Ok(count) => format!("Cleared {count} cached TMDB responses."),
+                                    Ok(count) => format!(
+                                        "Cleared {count} cached TMDB item{}.",
+                                        if count == 1 { "" } else { "s" }
+                                    ),
                                     Err(_) => "Couldn’t clear the TMDB cache.".into(),
                                 };
                                 cx.notify();

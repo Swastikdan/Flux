@@ -54,9 +54,9 @@ export function TrickplayPanel() {
             !data
               ? undefined
               : !data.ffmpegAvailable
-                ? "FFmpeg was not found on this machine."
+                ? "FFmpeg is not installed on this server. Install it to generate scrub thumbnails."
                 : data.running || data.queued > 0
-                  ? `${data.queued.toLocaleString()} queued${data.activeFileId ? `, working on file ${data.activeFileId}` : ""}`
+                  ? `${data.queued.toLocaleString()} queued${data.activeFileId ? ", generating thumbnails" : ""}`
                   : data.failed > 0
                     ? `${data.failed.toLocaleString()} failed`
                     : "Up to date"
@@ -69,7 +69,7 @@ export function TrickplayPanel() {
             isDisabled={run.isPending || !data?.ffmpegAvailable}
           >
             <RotateCw size={14} className={run.isPending || data?.running ? "animate-spin" : ""} />
-            {run.isPending ? "Queuing…" : "Generate missing"}
+            {run.isPending ? "Queuing…" : "Generate thumbnails"}
           </Button>
         </SettingsRow>
         {data && (
@@ -130,7 +130,7 @@ export function ActiveSessionsPanel() {
             isDisabled={sessions.isFetching || devices.isFetching}
           >
             <RotateCw size={14} className={sessions.isFetching ? "animate-spin" : ""} />
-            Refresh
+            Refresh sessions
           </Button>
         }
       >
@@ -178,7 +178,7 @@ export function ActiveSessionsPanel() {
                     isDisabled={stop.isPending}
                   >
                     <Square size={12} />
-                    Stop
+                    Stop stream
                   </Button>
                 </div>
                 <div className="mt-3 flex items-center gap-3">
@@ -224,7 +224,7 @@ export function ActiveSessionsPanel() {
 
       <SettingsSection
         title="Signed-in devices"
-        description="Every user’s devices. Revoking signs one out immediately."
+        description="Every user’s devices. Signing out a device ends its session immediately."
       >
         <SettingsCard>
           {paired.length === 0 && <SettingsEmpty>No devices have signed in yet.</SettingsEmpty>}
@@ -259,7 +259,7 @@ export function ActiveSessionsPanel() {
                       onPress={() => remove.mutate(device.id)}
                       isDisabled={remove.isPending}
                     >
-                      Remove
+                      Remove device
                     </Button>
                   ) : (
                     <Button
@@ -268,7 +268,7 @@ export function ActiveSessionsPanel() {
                       onPress={() => setConfirmRevoke(device)}
                       isDisabled={revoke.isPending}
                     >
-                      <ShieldOff size={14} /> Revoke
+                      <ShieldOff size={14} /> Revoke device
                     </Button>
                   )
                 }
@@ -285,7 +285,7 @@ export function ActiveSessionsPanel() {
         }}
         title={`Revoke ${confirmRevoke?.name ?? ""}?`}
         body="It will need to sign in again."
-        confirmLabel="Revoke"
+        confirmLabel="Revoke device"
         onConfirm={() => {
           const device = confirmRevoke;
           setConfirmRevoke(null);

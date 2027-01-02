@@ -7,6 +7,7 @@ import {
   ScrollView,
   ScrollViewContent,
   View,
+  useKeyboardInset,
   useSafeAreaInsets,
   type TextInputRef,
 } from 'nitro-ui-renderer'
@@ -100,6 +101,7 @@ function SettingsList({
 }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
+  const keyboardInset = useKeyboardInset()
   const { showTab } = useTabSwitcher()
   const { preferences, setPreference, localTitles, hidden, refreshLibrary, serverStatus, pebbly } =
     useApp()
@@ -429,7 +431,7 @@ function SettingsList({
           layout={{
             paddingHorizontal: desktop ? 0 : split ? 12 : metrics.gutter,
             paddingTop: 4,
-            paddingBottom: desktop ? 40 : insets.bottom + tabBarHeight + 42,
+            paddingBottom: desktop ? 40 : insets.bottom + Math.max(keyboardInset, tabBarHeight) + 42,
             gap: split ? 6 : metrics.sectionGap,
           }}
         >

@@ -95,7 +95,7 @@ export function AudioTrackMenu({
                   {trackLabel(track)}
                   {track.isDefault ? " (Default)" : ""}
                   {track.prepared === false && (
-                    <span className="opacity-60"> · prepares on select</span>
+                    <span className="opacity-60"> · prepares when selected</span>
                   )}
                 </span>
               </RadioItem>

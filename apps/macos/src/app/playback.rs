@@ -384,7 +384,7 @@ impl PlayerView {
         };
         let Some(imdb) = imdb else {
             state.error =
-                Some("Identify this title first: connect TMDB in Settings → Metadata.".into());
+                Some("Match this title to TMDB first. Open Settings → Fix matches, or connect TMDB in Settings → Metadata & markers.".into());
             *self.sub_search.lock() = state;
             cx.notify();
             return;
@@ -396,7 +396,7 @@ impl PlayerView {
         };
         if !is_movie && episode.is_none() {
             state.error =
-                Some("Identify the season and episode before searching for subtitles.".into());
+                Some("Flux needs a season and episode number to search for subtitles. Check the file name and rescan.".into());
             *self.sub_search.lock() = state;
             cx.notify();
             return;

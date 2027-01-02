@@ -35,14 +35,14 @@ Keep `theme.ts`, `colors.xml`, and `PlayerScreen.tsx` overlay constants aligned 
 
 ## 2. Typography
 
-All text uses the **`<Text>`** component from `@/ui` backed by the **Google Sans** files currently imported by [theme.ts](../apps/mobile/src/theme.ts):
+All text uses the **`<Text>`** component from `@/ui` backed by the **Schibsted Grotesk** files currently imported by [theme.ts](../apps/mobile/src/theme.ts):
 
 | Weight prop | Font asset | Typical usage |
 | --- | --- | --- |
-| `regular` | `GoogleSans_400Regular.ttf` | Body copy, subtitles, descriptions (`12–14dp`) |
-| `medium` | `GoogleSans_500Medium.ttf` | Row labels, chips, section headers (`12–15dp`) |
-| `bold` | `GoogleSans_600SemiBold.ttf` | Buttons, empty-state titles, active tabs (`14–24dp`) |
-| `black` | `GoogleSans_700Bold.ttf` | Page titles (`26–30dp`), hero headlines |
+| `regular` | `SchibstedGrotesk_400Regular.ttf` | Body copy, subtitles, descriptions (`12–14dp`) |
+| `medium` | `SchibstedGrotesk_500Medium.ttf` | Row labels, chips, section headers (`12–15dp`) |
+| `bold` | `SchibstedGrotesk_600SemiBold.ttf` | Buttons, empty-state titles, active tabs (`14–24dp`) |
+| `black` | `SchibstedGrotesk_700Bold.ttf` | Page titles (`26–30dp`), hero headlines |
 
 Use `tone="default" | "muted" | "quiet"` rather than repeating `color={colors.muted}`.
 

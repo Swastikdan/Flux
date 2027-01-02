@@ -53,7 +53,7 @@ fun SearchScreen(catalog: Catalog, nav: Nav) {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: "Search failed."
+            error = failure.message ?: "Search failed. Edit your search to try again."
         } finally {
             loading = false
         }

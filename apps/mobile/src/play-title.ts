@@ -1,5 +1,6 @@
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { directPlayerParams } from '@/direct-video'
 import { warmTitleArt } from '@/components/MediaCard'
 import { episodesFor, mediaKey, titleHasFile, type Title } from '@/data/catalog'
 import type { RootStackParamList } from '@/navigation'
@@ -7,6 +8,16 @@ import { offlineUriFor } from '@/offline-downloads'
 import { previewUrl } from '@/pebbly'
 import { openPreview } from '@/preview'
 import { useApp, usePlaybackProgress } from '@/state'
+
+export function usePendingVideo() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const { pendingVideoUrl, clearPendingVideoUrl } = useApp()
+  useEffect(() => {
+    if (!pendingVideoUrl) return
+    clearPendingVideoUrl()
+    navigation.push('Player', directPlayerParams(pendingVideoUrl))
+  }, [pendingVideoUrl, clearPendingVideoUrl, navigation])
+}
 
 /** Plays a title from its best copy: this device, the server, then Pebbly. Opens its page if none can play. */
 export function usePlayTitle() {

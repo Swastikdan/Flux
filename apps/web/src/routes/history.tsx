@@ -78,12 +78,15 @@ function HistoryRoute() {
           ))}
         </div>
       ) : history.isError ? (
-        <State title="Couldn't load your history" body="Is Flux running on this machine?" />
+        <State
+          title="Could not load history"
+          body="Check that the server is running and reachable, then refresh."
+        />
       ) : items.length === 0 ? (
         <State
           icon={Clock3}
           title="Nothing watched yet"
-          body="Finish a movie or an episode and it appears here, newest first, so you can rewatch it in a click."
+          body="Movies and episodes you start appear here, newest first."
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
@@ -118,7 +121,7 @@ function HistoryRoute() {
         isOpen={confirmClear}
         onOpenChange={setConfirmClear}
         title="Clear watch history?"
-        body="Clear your entire watch history and every resume point?"
+        body="This removes your watch history and all saved resume points."
         confirmLabel="Clear history"
         onConfirm={() => void clear()}
       />

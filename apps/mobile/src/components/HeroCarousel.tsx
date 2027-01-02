@@ -4,7 +4,7 @@ import nextIcon from '@/assets/icons/chevron-right.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import checkIcon from '@/assets/icons/check.svg'
 import { useHeroLayout } from '@/responsive'
-import { useQuery } from '@tanstack/react-query'
+import { useIsRestoring, useQuery } from '@tanstack/react-query'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -26,10 +26,10 @@ import starIcon from '@/assets/icons/star.svg'
 import { episodesFor, mergeHybridSeasons, titleHasFile, type Title } from '@/data/catalog'
 import { triggerHaptic } from '@/haptics'
 import { offlineUriFor } from '@/offline-downloads'
-import { getMetadataPreferences, loadOnlineTitle } from '@/online'
+import { getMetadataPreferences, onlineTitleQuery } from '@/online'
 import { isReleased, usePreviewAccess } from '@/preview-access'
 import { openTrailer } from '@/trailer'
-import { queryClient, queryKeys } from '@/query'
+import { queryClient } from '@/query'
 import {
   artworkColor,
   artworkPalette,
@@ -95,7 +95,8 @@ export function HeroCarousel({
     setWatchStatus,
     removeWatchlist,
   } = useApp()
-  const { language, region } = getMetadataPreferences()
+  const { language, region, certificationRegion } = getMetadataPreferences()
+  const restoring = useIsRestoring()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const motionAllowed = useContext(MotionAllowed)
@@ -117,13 +118,8 @@ export function HeroCarousel({
   const slide = items[index]
 
   const slideDetailQuery = useQuery({
-    queryKey: slide
-      ? queryKeys.onlineTitle(slide.id, language, region)
-      : ['online', 'title', 'none'],
-    queryFn: () => loadOnlineTitle(slide!.id),
-    enabled: Boolean(active && online && slide?.source === 'online' && !slide.onlineDetailsLoaded),
-    initialData: slide?.onlineDetailsLoaded ? slide : undefined,
-    staleTime: 10 * 60_000,
+    ...onlineTitleQuery(slide?.id ?? ''),
+    enabled: Boolean(active && online && slide?.source === 'online'),
   })
 
   const details = slideDetailQuery.data
@@ -278,19 +274,12 @@ export function HeroCarousel({
   // Prefetch next slide's full details, logo, and artwork ahead of slide change so
   // the title card never swaps from plain text to logo image mid-display.
   useEffect(() => {
-    if (!active || items.length < 2) return
+    if (!active || restoring || items.length < 2) return
     if (nextArtUrl) void warmArtwork(nextArtUrl).catch(() => undefined)
     if (next?.source === 'online' && online) {
       void queryClient
-        .prefetchQuery({
-          queryKey: queryKeys.onlineTitle(next.id, language, region),
-          queryFn: () => loadOnlineTitle(next.id),
-          staleTime: 10 * 60_000,
-        })
-        .then(() => {
-          const detailed = queryClient.getQueryData<Title | null>(
-            queryKeys.onlineTitle(next.id, language, region),
-          )
+        .fetchQuery(onlineTitleQuery(next.id))
+        .then((detailed) => {
           if (detailed?.logoPath) {
             void warmArtwork(posterUrl(detailed.logoPath, LOGO_SIZE)).catch(() => undefined)
           }
@@ -338,6 +327,8 @@ export function HeroCarousel({
     online,
     language,
     region,
+    certificationRegion,
+    restoring,
   ])
 
   const gestures = useMemo(() => {

@@ -18,7 +18,7 @@ class MergedCatalog(private val sources: List<Source>) : Catalog {
 
     override suspend fun home(): Home = coroutineScope {
         val homes = sources.map { source -> async { source to runCatching { source.catalog.home() }.getOrNull() } }.awaitAll()
-        if (homes.all { it.second == null }) throw IllegalStateException("None of your sources could be reached.")
+        if (homes.all { it.second == null }) throw IllegalStateException("Could not reach any connected source.")
         // Rows with the same title (Continue watching, Recently added…) merge across sources.
         val rows = LinkedHashMap<String, Row>()
         homes.forEach { (source, home) ->

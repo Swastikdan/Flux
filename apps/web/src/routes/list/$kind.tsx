@@ -11,20 +11,23 @@ import { State } from "@/components/state";
 
 type ListKind = "watchlist" | "favorites" | "hidden";
 
-const META: Record<ListKind, { title: string; empty: string; icon: typeof Bookmark }> = {
+const META: Record<ListKind, { title: string; emptyTitle: string; empty: string; icon: typeof Bookmark }> = {
   watchlist: {
     title: "Watchlist",
+    emptyTitle: "Your watchlist is empty",
     empty: "Add titles from their page to watch later.",
     icon: Bookmark,
   },
   favorites: {
     title: "Favorites",
+    emptyTitle: "No favorites yet",
     empty: "Titles you favorite appear here.",
     icon: Heart,
   },
   hidden: {
     title: "Hidden titles",
-    empty: "Hidden titles stay out of Home and the grids. Open one to unhide it.",
+    emptyTitle: "No hidden titles",
+    empty: "Hidden titles stay out of Home and library lists.",
     icon: EyeOff,
   },
 };
@@ -64,9 +67,12 @@ function ListRoute() {
       {query.isLoading && !query.data ? (
         <PosterGridSkeleton columns="grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7" />
       ) : query.isError ? (
-        <State title="Couldn't load this list" body="Is Flux running on this machine?" />
+        <State
+          title="Could not load this list"
+          body="Check that the server is running and reachable, then refresh."
+        />
       ) : items.length === 0 ? (
-        <State icon={Icon} title={`No ${meta.title.toLowerCase()} yet`} body={meta.empty} />
+        <State icon={Icon} title={meta.emptyTitle} body={meta.empty} />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
           {items.map((item) => (
@@ -85,8 +91,8 @@ function ListRoute() {
                       void queryClient.invalidateQueries({ queryKey: ["items"] });
                     });
                   }}
-                  aria-label={`Restore ${item.name}`}
-                  title="Restore"
+                  aria-label={`Unhide ${item.name}`}
+                  title="Unhide"
                   className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white backdrop-blur transition-colors hover:bg-black/85"
                 >
                   <RotateCcw size={14} />
