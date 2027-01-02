@@ -11,7 +11,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SecondaryButton, SegmentedControl } from '@/components/Buttons'
+import { ActionBar, SecondaryButton, SegmentedControl } from '@/components/Buttons'
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { SearchField } from '@/ui'
@@ -282,15 +282,17 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
 
               {error ? <Notice message={error} /> : null}
               {local.tmdbId ? (
-                <SecondaryButton
-                  label="Remove match"
-                  disabled={busy}
-                  onPress={() => {
-                    triggerHaptic('medium')
-                    clearLocalMatch(local.id)
-                    navigation.goBack()
-                  }}
-                />
+                <ActionBar>
+                  <SecondaryButton
+                    label="Remove match"
+                    disabled={busy}
+                    onPress={() => {
+                      triggerHaptic('medium')
+                      clearLocalMatch(local.id)
+                      navigation.goBack()
+                    }}
+                  />
+                </ActionBar>
               ) : null}
 
               {busy ? (

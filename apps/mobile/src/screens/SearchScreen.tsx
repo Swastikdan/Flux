@@ -19,7 +19,7 @@ import {
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import searchIcon from '@/assets/icons/search.svg'
-import { SecondaryButton } from '@/components/Buttons'
+import { ActionBar, SecondaryButton } from '@/components/Buttons'
 import { CatalogRow, type RailItem } from '@/components/CatalogRow'
 import { EmptyState } from '@/components/EmptyState'
 import {
@@ -594,10 +594,12 @@ export function SearchScreen() {
                   </View>
                   {visible.length > 21 ? (
                     <View layout={{ paddingHorizontal: gutter }}>
-                      <SecondaryButton
-                        label="Browse all in Libraries"
-                        onPress={() => showTab('libraries')}
-                      />
+                      <ActionBar>
+                        <SecondaryButton
+                          label="Browse all in Libraries"
+                          onPress={() => showTab('libraries')}
+                        />
+                      </ActionBar>
                     </View>
                   ) : null}
                 </View>

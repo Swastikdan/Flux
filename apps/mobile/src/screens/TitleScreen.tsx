@@ -63,7 +63,9 @@ import starIcon from '@/assets/icons/star.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import { BottomSheet } from '@/components/BottomSheet'
 import { CenterMenuModal } from '@/components/CenterMenuModal'
+import { ConfirmPrompt } from '@/components/ConfirmPrompt'
 import {
+  ActionBar,
   Button,
   ButtonGroup,
   BackButton,
@@ -2242,23 +2244,67 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             />
           </View>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-            {!blockedMessage && !actionsPending && canPlay ? (
-              <Button
-                icon={playIcon}
-                label={
-                  movieParts && movieParts.length > 1
-                    ? `${playLabel} · Part ${movieParts[0].number}`
-                    : playLabel
-                }
-                size="large"
-                onPress={() => playEpisode(playSeason, playEpisodeNumber)}
-              />
-            ) : !blockedMessage && previewEligible && actionsPending ? (
-              <SkeletonBlock width={188} height={44} radius={999} />
-            ) : null}
-            {!blockedMessage && !actionsPending && canPlay && localPlaybackTitle
-              ? movieParts?.slice(1).map((part) => (
+            <ButtonGroup>
+              {!blockedMessage && !actionsPending && canPlay ? (
+                <Button
+                  joined
+                  icon={playIcon}
+                  label={
+                    movieParts && movieParts.length > 1
+                      ? `${playLabel} · Part ${movieParts[0].number}`
+                      : playLabel
+                  }
+                  size="large"
+                  onPress={() => playEpisode(playSeason, playEpisodeNumber)}
+                />
+              ) : !blockedMessage && previewEligible && actionsPending ? (
+                <SkeletonBlock width={188} height={44} radius={10} />
+              ) : null}
+              {!blockedMessage && trailer ? (
+                <Button
+                  joined
+                  icon={filmIcon}
+                  label="Trailer"
+                  variant={canPlay ? 'tonal' : 'primary'}
+                  size="large"
+                  onPress={() =>
+                    void openTrailer(trailer).catch(() =>
+                      setDownloadMessage('Could not open the trailer.'),
+                    )
+                  }
+                />
+              ) : !blockedMessage && detailsPending ? (
+                <SkeletonBlock width={115} height={44} radius={10} />
+              ) : null}
+              <View ref={watchTrigger}>
+                <WatchlistPill
+                  status={watchStatus}
+                  mood={watchMood}
+                  onPress={() => openWatchMenu(watchTrigger.current)}
+                />
+              </View>
+              <View ref={moreTrigger}>
+                <CircleButton
+                  joined
+                  icon={moreIcon}
+                  onPress={openMoreMenu}
+                  size={44}
+                  iconSize={18}
+                  background={palette.tonal}
+                  color={colors.ink}
+                />
+              </View>
+            </ButtonGroup>
+            {!blockedMessage &&
+            !actionsPending &&
+            canPlay &&
+            localPlaybackTitle &&
+            movieParts &&
+            movieParts.length > 1 ? (
+              <ButtonGroup>
+                {movieParts.slice(1).map((part) => (
                   <Button
+                    joined
                     key={part.number}
                     icon={playIcon}
                     label={`Part ${part.number}`}
@@ -2284,41 +2330,9 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                       }
                     }}
                   />
-                ))
-              : null}
-            {!blockedMessage && trailer ? (
-              <Button
-                icon={filmIcon}
-                label="Trailer"
-                variant="tonal"
-                size="large"
-                onPress={() =>
-                  void openTrailer(trailer).catch(() =>
-                    setDownloadMessage('Could not open the trailer.'),
-                  )
-                }
-              />
-            ) : !blockedMessage && detailsPending ? (
-              <SkeletonBlock width={115} height={44} radius={999} />
+                ))}
+              </ButtonGroup>
             ) : null}
-            <View ref={watchTrigger}>
-              <WatchlistPill
-                status={watchStatus}
-                mood={watchMood}
-                onPress={() => openWatchMenu(watchTrigger.current)}
-              />
-            </View>
-            <View ref={moreTrigger}>
-              <CircleButton
-                icon={moreIcon}
-                onPress={openMoreMenu}
-                size={44}
-                iconSize={18}
-                background={palette.tonal}
-                color={colors.ink}
-                border={palette.border}
-              />
-            </View>
           </View>
           {downloadCard}
           {downloadMessage ? (
@@ -2897,6 +2911,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             bottom: Math.max(insets.bottom, 12),
             padding: 8,
             flexDirection: 'row',
+            justifyContent: 'flex-end',
             gap: 10,
             borderWidth: metrics.hairline,
           }}
@@ -2907,10 +2922,10 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             boxShadow: colors.shadows.dockShadow,
           }}
         >
-          <View layout={{ flex: 1 }}>
+          <View layout={{ flex: desktop ? undefined : 1 }}>
             <SecondaryButton label="Clear" onPress={clearSelection} />
           </View>
-          <View layout={{ flex: 1 }}>
+          <View layout={{ flex: desktop ? undefined : 1 }}>
             <PrimaryButton
               label="Mark as finished"
               onPress={finishSelected}
@@ -3165,7 +3180,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
               icon={
                 watchStatus ? (watchStatus === 'watching' ? playIcon : checkIcon) : plusIcon
               }
-              label={watchStatus ? 'Watchlist options' : 'Add to watchlist'}
+              label={watchStatus ? 'Watchlist options' : 'Add to Watchlist'}
               onPress={() => {
                 setMenuOpen(false)
                 openWatchMenu(moreTrigger.current, 'start')
@@ -3219,6 +3234,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             <ActionRow
               icon={isHidden(title.id) ? plusIcon : eyeOffIcon}
               label={isHidden(title.id) ? 'Restore' : 'Hide this title'}
+              danger={!isHidden(title.id)}
               onPress={() => {
                 const hiding = !isHidden(title.id)
                 toggleHidden(title.id)
@@ -3616,48 +3632,32 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
         }}
       >
         {localDeleteConfirm ? (
-          <View layout={{ paddingHorizontal: 4, gap: 6 }}>
-            <Text
-              weight="regular"
-              fontSize={13}
-              lineHeight={19}
-              color={colors.muted}
-              layout={{ paddingHorizontal: 10, paddingBottom: 4 }}
-            >
-              {localDeleteConfirm.message}
-            </Text>
-            {localDeleteError ? <Notice message={localDeleteError} tone="danger" /> : null}
-            <ActionRow
-              label={localDeleting ? 'Deleting…' : 'Delete permanently'}
-              icon={trashIcon}
-              danger
-              disabled={localDeleting}
-              onPress={() => {
-                if (localDeleting) return
-                const confirm = localDeleteConfirm
-                setLocalDeleting(true)
-                setLocalDeleteError('')
-                void deleteLocalFiles(confirm.targets)
-                  .then(() => {
-                    triggerHaptic('success')
-                    setLocalDeleteConfirm(null)
-                    if (confirm.closesTitle) navigation.goBack()
-                  })
-                  .catch((error) => {
-                    setLocalDeleteError(
-                      error instanceof Error ? error.message : 'Could not delete the file.',
-                    )
-                  })
-                  .finally(() => setLocalDeleting(false))
-              }}
-            />
-            <ActionRow
-              label="Cancel"
-              icon={closeIcon}
-              disabled={localDeleting}
-              onPress={() => setLocalDeleteConfirm(null)}
-            />
-          </View>
+          <ConfirmPrompt
+            message={localDeleteConfirm.message}
+            error={localDeleteError}
+            label={localDeleting ? 'Deleting…' : 'Delete permanently'}
+            icon={trashIcon}
+            busy={localDeleting}
+            onConfirm={() => {
+              if (localDeleting) return
+              const confirm = localDeleteConfirm
+              setLocalDeleting(true)
+              setLocalDeleteError('')
+              void deleteLocalFiles(confirm.targets)
+                .then(() => {
+                  triggerHaptic('success')
+                  setLocalDeleteConfirm(null)
+                  if (confirm.closesTitle) navigation.goBack()
+                })
+                .catch((error) => {
+                  setLocalDeleteError(
+                    error instanceof Error ? error.message : 'Could not delete the file.',
+                  )
+                })
+                .finally(() => setLocalDeleting(false))
+            }}
+            onCancel={() => setLocalDeleteConfirm(null)}
+          />
         ) : null}
       </CenterMenuModal>
       <BottomSheet
@@ -4037,6 +4037,31 @@ function WatchlistPill({
   const option = status ? watchStatusOption(status) : null
   const moodOption = mood ? watchMoodOption(mood) : null
 
+  // Desktop joins this to the Play and Trailer buttons, where a second white button would compete with Play.
+  if (desktop)
+    return (
+      <View layout={{ flexDirection: 'row', gap: 4 }}>
+        <Button
+          joined
+          size="large"
+          variant="tonal"
+          icon={option?.icon ?? bookmarkIcon}
+          label={option?.label ?? 'Add to Watchlist'}
+          onPress={onPress}
+        />
+        {moodOption ? (
+          <CircleButton
+            joined
+            size={44}
+            iconSize={18}
+            icon={moodOption.icon}
+            background={colors.tonal}
+            onPress={onPress}
+          />
+        ) : null}
+      </View>
+    )
+
   if (!option) {
     return (
       <Pressable
@@ -4044,16 +4069,16 @@ function WatchlistPill({
         haptic="light"
         pressScale={0.97}
         layout={{
-          minHeight: desktop ? 44 : 46,
+          minHeight: 46,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          paddingHorizontal: desktop ? 20 : metrics.gutter,
+          paddingHorizontal: metrics.gutter,
         }}
         style={{ background: colors.tonal, cornerRadius: 999 }}
       >
-        <Icon source={bookmarkIcon} size={desktop ? 16 : 17} color={colors.ink} />
+        <Icon source={bookmarkIcon} size={17} color={colors.ink} />
         <Text weight="bold" fontSize={14.5} color={colors.ink} numberOfLines={1}>
           Add to Watchlist
         </Text>
@@ -4068,16 +4093,16 @@ function WatchlistPill({
         haptic="light"
         pressScale={0.97}
         layout={{
-          minHeight: desktop ? 44 : 46,
+          minHeight: 46,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          paddingHorizontal: desktop ? 20 : metrics.gutter,
+          paddingHorizontal: metrics.gutter,
         }}
         style={{ background: colors.brand, cornerRadius: 999 }}
       >
-        <Icon source={option.icon} size={desktop ? 16 : 17} color={colors.onBrand} />
+        <Icon source={option.icon} size={17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
@@ -4101,7 +4126,7 @@ function WatchlistPill({
     >
       <View
         layout={{
-          minHeight: desktop ? 44 : 46,
+          minHeight: 46,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
@@ -4111,14 +4136,14 @@ function WatchlistPill({
         }}
         style={{ background: colors.brand, cornerRadius: 8 }}
       >
-        <Icon source={option.icon} size={desktop ? 16 : 17} color={colors.onBrand} />
+        <Icon source={option.icon} size={17} color={colors.onBrand} />
         <Text weight="bold" fontSize={14.5} color={colors.onBrand} numberOfLines={1}>
           {option.label}
         </Text>
       </View>
       <View
         layout={{
-          minHeight: desktop ? 44 : 46,
+          minHeight: 46,
           alignItems: 'center',
           justifyContent: 'center',
           paddingLeft: 12,
@@ -4463,11 +4488,13 @@ function TitleDownloadsSheet({
         })}
       </SettingsGroup>
       {canDownloadMore ? (
-        <SecondaryButton
-          label="Download more episodes"
-          icon={downloadIcon}
-          onPress={onDownloadMore}
-        />
+        <ActionBar>
+          <SecondaryButton
+            label="Download more episodes"
+            icon={downloadIcon}
+            onPress={onDownloadMore}
+          />
+        </ActionBar>
       ) : null}
     </View>
   )
@@ -5111,12 +5138,14 @@ function SeriesDownloadSheet({
         <Notice message={`No downloadable episodes found for Season ${dlSeason}.`} />
       ) : (
         <>
-          <PrimaryButton
-            label={busy ? 'Queueing…' : `Download Season ${dlSeason}`}
-            icon={downloadIcon}
-            disabled={busy}
-            onPress={() => startDownload(targets)}
-          />
+          <ActionBar>
+            <PrimaryButton
+              label={busy ? 'Queueing…' : `Download Season ${dlSeason}`}
+              icon={downloadIcon}
+              disabled={busy}
+              onPress={() => startDownload(targets)}
+            />
+          </ActionBar>
 
           <View
             layout={{
@@ -5161,16 +5190,18 @@ function SeriesDownloadSheet({
           </SettingsGroup>
 
           {selectedTargets.length > 0 ? (
-            <PrimaryButton
-              label={
-                busy
-                  ? 'Queueing…'
-                  : `Download ${selectedTargets.length} ${selectedTargets.length === 1 ? 'episode' : 'episodes'}`
-              }
-              icon={downloadIcon}
-              disabled={busy}
-              onPress={() => startDownload(selectedTargets)}
-            />
+            <ActionBar>
+              <PrimaryButton
+                label={
+                  busy
+                    ? 'Queueing…'
+                    : `Download ${selectedTargets.length} ${selectedTargets.length === 1 ? 'episode' : 'episodes'}`
+                }
+                icon={downloadIcon}
+                disabled={busy}
+                onPress={() => startDownload(selectedTargets)}
+              />
+            </ActionBar>
           ) : null}
         </>
       )}

@@ -479,6 +479,8 @@ jobs:
             require_asset flux-server-macos-arm64.tar.gz
           fi
       - name: Generate release notes
+        env:
+          FLUX_MIN_MAC_VERSION: ${{ vars.FLUX_MIN_MAC_VERSION }}
         run: |
           set -euo pipefail
           # Measure from the last published release so a failed publish never

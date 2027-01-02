@@ -4,6 +4,7 @@ internal import CryptoKit
 internal import Foundation
 
 /// Downloads a release DMG, checks it, then swaps the app bundle once this process has exited.
+/// The swap happens right away with a relaunch, or the next time the app closes.
 final class MacUpdate: NSObject, URLSessionDownloadDelegate {
   static let shared = MacUpdate()
 
@@ -19,6 +20,9 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
   private var percent = -1.0
   private var finish: ((Result<URL, Error>) -> Void)?
   private var image: URL?
+  private var ready: (sha256: String, next: URL, target: URL)?
+  private var swapping = false
+  private var observer: NSObjectProtocol?
 
   var progress: Double {
     lock.lock()
@@ -33,7 +37,7 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
   }
 
   /// Blocks until the new app is staged. Call it off the main thread.
-  func install(url: String, sha256: String, over target: URL = Bundle.main.bundleURL) throws {
+  func install(url: String, sha256: String, atQuit: Bool, over target: URL = Bundle.main.bundleURL) throws {
     guard url.hasPrefix(Self.releases), url.hasSuffix(".dmg"), let source = URL(string: url),
       sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
     else { throw Failure("This update has no valid download.") }
@@ -45,7 +49,66 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
     guard progress < 0 else { throw Failure("The update is already downloading.") }
     set(0)
     defer { set(-1) }
+    let current = held()
+    if current?.sha256 != sha256 || !files.fileExists(atPath: current?.next.path ?? "") {
+      let next = try stage(source, sha256: sha256, replacing: target)
+      hold((sha256, next, target))
+      if let current { try? files.removeItem(at: current.next.deletingLastPathComponent()) }
+    }
+    if atQuit {
+      DispatchQueue.main.async { self.swapAtQuit() }
+    } else {
+      try swap(relaunch: true)
+    }
+  }
 
+  private func held() -> (sha256: String, next: URL, target: URL)? {
+    lock.lock()
+    defer { lock.unlock() }
+    return ready
+  }
+
+  private func hold(_ value: (sha256: String, next: URL, target: URL)) {
+    lock.lock()
+    ready = value
+    lock.unlock()
+  }
+
+  private func swapAtQuit() {
+    guard observer == nil else { return }
+    // A sudden termination would skip the notification.
+    ProcessInfo.processInfo.disableSuddenTermination()
+    observer = NotificationCenter.default.addObserver(
+      forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+    ) { [weak self] _ in try? self?.swap(relaunch: false) }
+  }
+
+  func swap(relaunch: Bool) throws {
+    lock.lock()
+    let update = swapping ? nil : ready
+    if update != nil { swapping = true }
+    lock.unlock()
+    guard let update else { return }
+    do {
+      let script = update.next.deletingLastPathComponent().appendingPathComponent("install.sh")
+      try Self.swapScript.write(to: script, atomically: true, encoding: .utf8)
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: "/bin/bash")
+      process.arguments = [
+        script.path, update.next.path, update.target.path,
+        String(ProcessInfo.processInfo.processIdentifier), relaunch ? "relaunch" : "",
+      ]
+      try process.run()
+    } catch {
+      lock.lock()
+      swapping = false
+      lock.unlock()
+      throw error
+    }
+  }
+
+  private func stage(_ source: URL, sha256: String, replacing target: URL) throws -> URL {
+    let files = FileManager.default
     let work = files.temporaryDirectory.appendingPathComponent("flux-update-\(UUID().uuidString)")
     try files.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     var staged = false
@@ -59,14 +122,8 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
     }
     let next = try unpack(dmg, in: work, replacing: target)
     try? files.removeItem(at: dmg)
-
-    let script = work.appendingPathComponent("install.sh")
-    try Self.swapScript.write(to: script, atomically: true, encoding: .utf8)
-    let swap = Process()
-    swap.executableURL = URL(fileURLWithPath: "/bin/bash")
-    swap.arguments = [script.path, next.path, target.path, String(ProcessInfo.processInfo.processIdentifier)]
-    try swap.run()
     staged = true
+    return next
   }
 
   private func download(_ source: URL, to destination: URL) throws {
@@ -131,26 +188,32 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
     }
   }
 
-  /// Puts the old app back if the new one can't be copied into place.
+  /// The new app is copied beside the old one first, so an interrupted copy never leaves Flux missing.
   private static let swapScript = """
     #!/bin/bash
-    set -euo pipefail
-    next="$1"; target="$2"; pid="$3"; work="$(dirname "$0")"
+    set -uo pipefail
+    next="$1"; target="$2"; pid="$3"; relaunch="$4"; work="$(dirname "$0")"
+    fresh="$(dirname "$target")/.$(basename "$target").new"
+    previous="$(dirname "$target")/.$(basename "$target").old"
+    finish() {
+      rm -rf "$fresh" "$previous"
+      if [[ -n "$relaunch" ]]; then open "$target"; fi
+      exit "$1"
+    }
+    rm -rf "$fresh" "$previous"
+    ditto "$next" "$fresh" || finish 1
     for _ in $(seq 150); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 0.2
     done
-    kill -0 "$pid" 2>/dev/null && exit 1
-    previous="$work/previous.app"
-    mv "$target" "$previous"
-    if ! ditto "$next" "$target"; then
-      rm -rf "$target"
+    kill -0 "$pid" 2>/dev/null && finish 1
+    mv "$target" "$previous" || finish 1
+    if ! mv "$fresh" "$target"; then
       mv "$previous" "$target"
-      open "$target"
-      exit 1
+      finish 1
     fi
-    open "$target"
     rm -rf "$work"
+    finish 0
     """
 }
 #endif

@@ -3,7 +3,7 @@ import { ScrollView, ScrollViewContent, View, useSafeAreaInsets } from 'nitro-ui
 import { useCallback, useEffect, useState } from 'react'
 import downloadIcon from '@/assets/icons/download.svg'
 import playIcon from '@/assets/icons/play.svg'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { ActionBar, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
@@ -224,62 +224,66 @@ export function DownloadsScreen({onBack}: {onBack?: () => void} = {}) {
                     layout={{ paddingHorizontal: 16, paddingVertical: 12, gap: 8 }}
                     style={{ background: colors.surface, cornerRadius: 6 }}
                   >
-                    {item.uri ? (
-                      <PrimaryButton
-                        label="Play offline"
-                        icon={playIcon}
-                        onPress={() => {
-                          navigation.push('Player', {
-                            id: `offline:${item.key}`,
-                            offline: { uri: item.uri!, name: item.name },
-                          })
-                        }}
-                      />
-                    ) : null}
-                    {item.status === 'downloading' ||
-                    item.status === 'queued' ||
-                    item.status === 'paused' ? (
-                      <SecondaryButton
-                        label={item.status === 'paused' ? 'Resume download' : 'Pause download'}
-                        onPress={() => void togglePause(item)}
-                      />
-                    ) : null}
-                    {fileId ? (
-                      <PrimaryButton
-                        label="Retry download"
-                        onPress={() => void retry(item, fileId)}
-                      />
-                    ) : null}
-                    {removing === item.key ? (
-                      <View layout={{ flexDirection: 'row', gap: 8 }}>
-                        <View layout={{ flex: 1 }}>
-                          <SecondaryButton label="Keep download" onPress={() => setRemoving(undefined)} />
+                    <ActionBar>
+                      {item.uri ? (
+                        <PrimaryButton
+                          label="Play offline"
+                          icon={playIcon}
+                          onPress={() => {
+                            navigation.push('Player', {
+                              id: `offline:${item.key}`,
+                              offline: { uri: item.uri!, name: item.name },
+                            })
+                          }}
+                        />
+                      ) : null}
+                      {item.status === 'downloading' ||
+                      item.status === 'queued' ||
+                      item.status === 'paused' ? (
+                        <SecondaryButton
+                          label={item.status === 'paused' ? 'Resume download' : 'Pause download'}
+                          onPress={() => void togglePause(item)}
+                        />
+                      ) : null}
+                      {fileId ? (
+                        <PrimaryButton
+                          label="Retry download"
+                          onPress={() => void retry(item, fileId)}
+                        />
+                      ) : null}
+                      {removing === item.key ? (
+                        <View layout={{ flexDirection: 'row', gap: 8 }}>
+                          <View layout={{ flex: desktop ? undefined : 1 }}>
+                            <SecondaryButton label="Keep download" onPress={() => setRemoving(undefined)} />
+                          </View>
+                          <View layout={{ flex: desktop ? undefined : 1 }}>
+                            <SecondaryButton label="Remove download" onPress={() => void remove(item)} />
+                          </View>
                         </View>
-                        <View layout={{ flex: 1 }}>
-                          <SecondaryButton label="Remove download" onPress={() => void remove(item)} />
-                        </View>
-                      </View>
-                    ) : (
-                      <SecondaryButton
-                        label={
-                          item.status === 'downloading' ||
-                          item.status === 'queued' ||
-                          item.status === 'paused'
-                            ? 'Cancel download'
-                            : 'Remove download'
-                        }
-                        onPress={() => setRemoving(item.key)}
-                      />
-                    )}
+                      ) : (
+                        <SecondaryButton
+                          label={
+                            item.status === 'downloading' ||
+                            item.status === 'queued' ||
+                            item.status === 'paused'
+                              ? 'Cancel download'
+                              : 'Remove download'
+                          }
+                          onPress={() => setRemoving(item.key)}
+                        />
+                      )}
+                    </ActionBar>
                   </View>
                 </SettingsGroup>
               )
             })}
             {visible && visible.length > visibleLimit ? (
-              <SecondaryButton
-                label="Show more downloads"
-                onPress={() => setVisibleLimit((limit) => limit + pageSize)}
-              />
+              <ActionBar>
+                <SecondaryButton
+                  label="Show more downloads"
+                  onPress={() => setVisibleLimit((limit) => limit + pageSize)}
+                />
+              </ActionBar>
             ) : null}
           </ScrollViewContent>
         </ScrollView>

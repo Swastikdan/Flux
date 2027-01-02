@@ -17,7 +17,22 @@ Choose **Discover titles** without connecting a library. Search shows trending t
 
 Android tries available device decoders for local files, including MKV. A paired server can also prepare or convert incompatible tracks. Direct playback previews nearby keyframes while dragging and seeks precisely on release. Live conversions restart at the chosen position on release.
 
-## Android phone updates
+## App updates
+
+| Kind | Android phone | Mac |
+| --- | --- | --- |
+| Automatic | UI updates download by themselves and apply on the next start | With **Auto update** on, the new app downloads in the background and replaces Flux when it quits |
+| Optional | A new APK shows in **Settings → About**, installed with **Install** | With **Auto update** off, Flux offers the update once at launch, with notes. **Later** skips that version |
+| Required | A dialog blocks the app below `FLUX_MIN_ANDROID_BUILD` | A dialog blocks the app below `FLUX_MIN_MAC_VERSION` |
+
+Both minimums are GitHub repository variables. Leave them unset unless older
+versions must stop working. They take effect with the next release of that app.
+
+The Mac app finds updates through GitHub Releases and checks the SHA-256 digest
+and code signature before replacing itself. `scripts/release-notes.sh` writes the
+notes and minimum version it reads into the release. Development builds are never updated.
+
+### Android phone updates
 
 Merge a pull request into `main` to release. The first release installs the
 loader via APK. The Android job compares native inputs, the compiled NitroUI

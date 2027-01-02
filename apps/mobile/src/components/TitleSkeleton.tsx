@@ -155,11 +155,20 @@ export function TitleSkeleton({
                   <SkeletonLine width="100%" line={22} />
                   <SkeletonLine width="72%" line={22} />
                 </View>
-                <View layout={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                  <SkeletonBlock width={188} height={44} radius={999} />
-                  <SkeletonBlock width={118} height={44} radius={999} />
-                  <SkeletonBlock width={176} height={44} radius={999} />
-                  <SkeletonBlock width={44} height={44} radius={999} />
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    gap: 4,
+                    marginTop: 4,
+                    overflow: 'hidden',
+                    alignSelf: 'flex-start',
+                  }}
+                  style={{ cornerRadius: 999 }}
+                >
+                  <SkeletonBlock width={188} height={44} radius={10} />
+                  <SkeletonBlock width={118} height={44} radius={10} />
+                  <SkeletonBlock width={176} height={44} radius={10} />
+                  <SkeletonBlock width={44} height={44} radius={10} />
                 </View>
               </View>
             </View>

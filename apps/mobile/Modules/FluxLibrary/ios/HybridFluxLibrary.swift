@@ -310,8 +310,12 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     }(), delegate: FluxServerDelegate(), delegateQueue: nil
   )
 
+  // A relative path would land in the folder the Mac app was started from.
   private static let artworkCache = URLCache(
-    memoryCapacity: 0, diskCapacity: 192 * 1024 * 1024, diskPath: "flux-artwork"
+    memoryCapacity: 0, diskCapacity: 192 * 1024 * 1024,
+    directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "app.flux")
+      .appendingPathComponent("flux-artwork")
   )
 
   private static let network: NWPathMonitor = {
@@ -404,10 +408,11 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
     Double(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
   }
 
-  func installUpdate(url: String, sha256: String) throws -> any Promise<String> {
+  func installUpdate(url: String, sha256: String, atQuit: Bool) throws -> any Promise<String> {
     #if os(macOS)
     Promise_swift__String.parallel(.global(qos: .userInitiated)) {
-      try MacUpdate.shared.install(url: url, sha256: sha256)
+      try MacUpdate.shared.install(url: url, sha256: sha256, atQuit: atQuit)
+      if atQuit { return "staged" }
       // Leaves time for the page to show the result before the app quits.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApplication.shared.terminate(nil) }
       return "restarting"

@@ -66,7 +66,7 @@ import {
   FloatingMenuItem,
   type MenuAnchor,
 } from '@/components/FloatingMenu'
-import { Chip, BackButton, CircleButton, PrimaryButton } from '@/components/Buttons'
+import { Chip, BackButton, CircleButton, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { FluxSpinner } from '@/components/PullToRefresh'
 import {
@@ -1858,7 +1858,7 @@ function PlayerContent({ route }: PlayerProps) {
         </Text>
         <View layout={{ flexDirection: 'row', gap: 12 }}>
           <PrimaryButton label="Retry" full={false} onPress={retrySource} />
-          <PrimaryButton label="Back" full={false} onPress={close} />
+          <SecondaryButton label="Back" full={false} onPress={close} />
         </View>
       </View>
     )
@@ -2137,7 +2137,7 @@ function PlayerContent({ route }: PlayerProps) {
           </Text>
           <View layout={{ flexDirection: 'row', gap: 12 }}>
             <PrimaryButton label="Retry" full={false} onPress={retrySource} />
-            <PrimaryButton label="Back" full={false} onPress={close} />
+            <SecondaryButton label="Back" full={false} onPress={close} />
           </View>
         </View>
       ) : (
@@ -2488,6 +2488,23 @@ function PlayerContent({ route }: PlayerProps) {
                   trickplay={desktop ? serverPlayback?.trickplay : undefined}
                   bottom={bottomBase + (desktop ? 127 : 100)}
                 />
+              ) : null}
+
+              {desktop && !tv && nextEpisode && !openingVideo && !ended ? (
+                <View
+                  layout={{
+                    position: 'absolute',
+                    right: Math.max(insets.right, 10) + 14,
+                    bottom: bottomBase + 17,
+                  }}
+                >
+                  <ToolButton
+                    icon={skipForwardIcon}
+                    label="Next episode"
+                    background={overlayButton}
+                    onPress={advance}
+                  />
+                </View>
               ) : null}
 
               {!desktop && !openingVideo && !ended ? (
@@ -3055,11 +3072,13 @@ function ToolButton({
   label,
   onPress,
   active = false,
+  background,
 }: {
   icon: Parameters<typeof CircleButton>[0]['icon']
   label: string
   onPress: () => void
   active?: boolean
+  background?: string
 }) {
   const colors = useColors()
   return (
@@ -3076,7 +3095,7 @@ function ToolButton({
         paddingVertical: 8,
       }}
       style={{
-        background: active ? colors.brand : colors.tonal,
+        background: active ? colors.brand : (background ?? colors.tonal),
         cornerRadius: 999,
       }}
     >

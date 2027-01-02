@@ -109,6 +109,50 @@
       "persistent": true,
       "passThroughEnv": ["*"]
     },
+    "//#typecheck:native": {
+      "inputs": [
+        "apps/mobile/src/**",
+        "apps/mobile/Modules/*/src/**",
+        "apps/mobile/Modules/*/*.json",
+        "apps/mobile/patches/**",
+        "apps/mobile/*.json",
+        "apps/mobile/bun.lock",
+        "packages/api-client/src/**",
+        "packages/media-core/src/**",
+        "packages/media-text/src/**"
+      ]
+    },
+    "//#test:mobile": {
+      "inputs": [
+        "apps/mobile/src/**",
+        "apps/mobile/Modules/*/src/**",
+        "apps/mobile/Modules/*/*.json",
+        "apps/mobile/patches/**",
+        "apps/mobile/*.json",
+        "apps/mobile/bun.lock",
+        "packages/api-client/src/**",
+        "packages/media-core/src/**",
+        "packages/media-text/src/**",
+        "apps/mobile/tests/**",
+        "apps/mobile/scripts/**"
+      ]
+    },
+    "//#bundle:native": {
+      "env": ["FLUX_*"],
+      "inputs": [
+        "apps/mobile/src/**",
+        "apps/mobile/Modules/*/src/**",
+        "apps/mobile/Modules/*/*.json",
+        "apps/mobile/patches/**",
+        "apps/mobile/*.json",
+        "apps/mobile/bun.lock",
+        "packages/api-client/src/**",
+        "packages/media-core/src/**",
+        "packages/media-text/src/**",
+        "apps/mobile/android/app/src/main/assets/**"
+      ],
+      "outputs": ["apps/mobile/.build/app.js", "apps/mobile/.build/android-assets/**"]
+    },
     "//#typecheck:scripts": {
       "inputs": ["scripts/**/*.ts", "tsconfig.json", "packages/tsconfig/**"]
     },

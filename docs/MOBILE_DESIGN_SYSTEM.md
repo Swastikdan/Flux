@@ -98,7 +98,7 @@ Always import shared UI from **`@/ui`** ([apps/mobile/src/ui/index.ts](../apps/m
 | --- | --- | --- |
 | **Theme** | `useColors`, `fonts`, `shadows`, `motion`, `alphaColor`, `mixHex`, `rgba`, `gradient`, `artworkFadeToCanvas` | Never inline surface hex values in screens |
 | **Primitives** | `SearchField`, `Text`, `Icon`, `Pressable`, `Toggle` | Use `Pressable` for tactile scale + haptics |
-| **Actions & Selection** | `BackButton`, `Button`, `PrimaryButton`, `SecondaryButton`, `ButtonGroup`, `CircleButton`, `Chip`, `SegmentedControl` | Pills use `cornerRadius: 999`; joined group items use `10dp` |
+| **Actions & Selection** | `ActionBar`, `BackButton`, `Button`, `PrimaryButton`, `SecondaryButton`, `ButtonGroup`, `CircleButton`, `Chip`, `SegmentedControl` | Pills use `cornerRadius: 999`; joined group items use `10dp` |
 | **Settings & Overlays** | `SettingsSectionLabel`, `SettingsGroup`, `SettingsRow`, `BottomSheet`, `SheetRow`, `FloatingMenu`, `FloatingMenuItem`, `anchorOf`, `CenterMenuModal`, `Notice`, `EmptyState` | Group outer radius `20dp`, inner row radius `6dp`, gap `2.5dp` |
 | **Chrome & Tabs** | `PageHeader`, `TabHeader`, `TopFade`, `FactBar`, `SwipeTabBar`, `TabSwipeArea`, `TabContentTransition`, `useTabSwipe`, `useTabSwipeController` | `PageHeader` and `TabHeader` share `BackButton` with title details |
 | **Feedback & Brand** | `FluxMark`, `FluxLogo`, `FluxSpinner`, `PullToRefresh`, `ShimmerBlock`, `MotionProvider` | Prefer `ShimmerBlock` skeletons over bare spinners |
@@ -137,6 +137,10 @@ Desktop uses the same groups, pills, radii and colours as the phone. These parts
 - **Wide cards**: text, episode badge, time left and progress ring sit on the artwork.
 - **Hover**: `Pressable` shades any control that has a fill or rounded shape. Use `hoverFill` to change or disable the shade, and `tooltip` to name icon-only controls. Do not add hover state to individual controls.
 - **Section actions**: pass a compact tonal `Button` as the `action` of `SettingsSection`, so it sits on the right of the heading.
+- **Form and dialog actions**: wrap them in `ActionBar`, main action first. Desktop puts them on the right with the main action last; phones stack them full width.
+- **Confirmations**: use `ConfirmPrompt` inside `BottomSheet` for delete and hide prompts.
+- **Title and hero actions**: join Play, Trailer, Watchlist and More in one `ButtonGroup`, as on the phone. Only the first action is white.
+- **Button sizes**: 44 (`large`) on artwork, 38 in an `ActionBar`, 34 (`compact`) in rows and section headings. Secondary buttons are tonal without an outline.
 - **Dialogs**: `DesktopDialog` raises surface colours one step so rows stand out from the panel.
 
 - **Full pill**: `cornerRadius: 999` (`Button`, `CircleButton`, `Chip`, `SegmentedControl`, `Toggle`)

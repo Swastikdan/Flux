@@ -26,6 +26,7 @@ import { FluxSpinner } from '@/components/PullToRefresh'
 import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import { ESCAPE, tv, useDesktopInteraction } from '@/desktop'
+import { metrics } from '@/layout-metrics'
 import { SUBTITLE_STYLES, type SubtitleStylePreset } from '@/player-tracks'
 import {
   searchSubtitles,
@@ -213,9 +214,9 @@ export function PlayerMenu(props: PlayerMenuProps) {
           borderWidth: 1,
         }}
         style={{
-          background: colors.elevated,
+          background: colors.surface,
           borderColor: colors.line,
-          cornerRadius: 14,
+          cornerRadius: 20,
           boxShadow: colors.shadows.menuShadow,
           opacity: shown ? 1 : 0,
         }}
@@ -255,14 +256,18 @@ export function PlayerMenu(props: PlayerMenuProps) {
             showsVerticalScrollIndicator={natural > viewport + 1}
           >
             <ScrollViewContent layout={{ width: '100%' }}>
-              <View ref={content} layout={{ paddingHorizontal: 6, gap: 2 }}>
-                <PageContent {...props} onPage={onPage} scroll={scroll} />
+              <View ref={content} layout={{ paddingHorizontal: 6 }}>
+                <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 14 }}>
+                  <PageContent {...props} onPage={onPage} scroll={scroll} />
+                </View>
               </View>
             </ScrollViewContent>
           </ScrollView>
           {page === 'subtitles' ? (
-            <View ref={actions} layout={{ paddingHorizontal: 6, gap: 2 }}>
-              <SubtitleActions {...props} onPage={onPage} />
+            <View ref={actions} layout={{ paddingHorizontal: 6 }}>
+              <View layout={{ overflow: 'hidden', gap: metrics.groupGap }} style={{ cornerRadius: 14 }}>
+                <SubtitleActions {...props} onPage={onPage} />
+              </View>
             </View>
           ) : null}
         </View>
@@ -428,7 +433,7 @@ function CaptionSettings(props: PlayerMenuProps) {
               style={{
                 background: colors.tonal,
                 borderColor: size === nearest ? colors.ink : 'transparent',
-                cornerRadius: 9,
+                cornerRadius: 14,
               }}
             >
               <Text weight="bold" fontSize={11 + index * 3.5} color={colors.ink}>
@@ -499,7 +504,7 @@ function Nudge({
       key={step}
       onPress={() => onStep(step)}
       layout={{ width: 46, height: 32, alignItems: 'center', justifyContent: 'center' }}
-      style={{ background: colors.tonal, cornerRadius: 9 }}
+      style={{ background: colors.tonal, cornerRadius: 999 }}
     >
       <Text weight="bold" fontSize={12} color={colors.ink}>
         {`${step > 0 ? '+' : '−'}${Math.abs(step)}`}
@@ -595,7 +600,7 @@ function SubtitleSearch({
           {message || 'No subtitles found.'}
         </Text>
       ) : null}
-      <View layout={{ gap: 2 }}>
+      <View layout={{ gap: metrics.groupGap }}>
         {results.slice(0, 40).map((result) => (
           <FloatingMenuItem
             key={result.id}

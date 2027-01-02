@@ -173,7 +173,7 @@ class HybridFluxLibrary : HybridFluxLibrarySpec() {
 
   override fun installedVersion(): String = AndroidTransfers.installedVersion()
   override fun installedBuild(): Double = AndroidTransfers.installedBuild()
-  override fun installUpdate(url: String, sha256: String): Promise<String> = AndroidTransfers.installUpdate(url, sha256)
+  override fun installUpdate(url: String, sha256: String, atQuit: Boolean): Promise<String> = AndroidTransfers.installUpdate(url, sha256)
   override fun updateProgress(): Double = AndroidTransfers.updateProgress()
 
   override fun haptic(style: String) {

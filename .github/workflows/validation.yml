@@ -270,8 +270,10 @@ jobs:
       - name: Install Nitro dependencies
         working-directory: apps/mobile
         run: bun install --frozen-lockfile
-      - run: bun run test:mobile
-      - run: bun run typecheck:native
+      - run: bun run turbo run test:mobile typecheck:native
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1

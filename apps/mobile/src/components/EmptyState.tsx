@@ -69,7 +69,7 @@ export function EmptyState({
           {desktop ? (
             <Button
               size="compact"
-              variant={action.primary === false ? 'outline' : 'tonal'}
+              variant="tonal"
               label={action.label}
               onPress={action.onPress}
             />

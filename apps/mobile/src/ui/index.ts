@@ -32,6 +32,7 @@ export { Toggle, type ToggleProps } from '@/components/Toggle'
 
 // Actions & selection
 export {
+  ActionBar,
   BackButton,
   Button,
   ButtonGroup,

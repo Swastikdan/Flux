@@ -11,7 +11,6 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import calendarIcon from '@/assets/icons/calendar.svg'
-import checkIcon from '@/assets/icons/check.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import chevronRight from '@/assets/icons/chevron-right.svg'
 import collectionsIcon from '@/assets/icons/collections.svg'
@@ -45,7 +44,7 @@ import { usePlayTitle } from '@/play-title'
 import { resumeItem } from '@/resume-item'
 import { useApp, usePlaybackProgress } from '@/state'
 import { tabBarHeight, useDockScroll, useTabSwitcher } from '@/tab-context'
-import { PrimaryButton } from '@/components/Buttons'
+import { ActionBar, PrimaryButton } from '@/components/Buttons'
 import { alphaColor, useColors } from '@/theme'
 
 type LibraryTab = 'watchlist' | 'history' | 'all' | 'movies' | 'shows' | 'local' | 'collections'
@@ -869,7 +868,6 @@ export function LibrariesScreen({
           <FloatingMenuItem
             label="Unwatched only"
             selected={unwatchedOnly}
-            icon={unwatchedOnly ? checkIcon : undefined}
             onPress={() => {
               setUnwatchedOnly((value) => !value)
               setDesktopMenu(null)
@@ -945,15 +943,17 @@ export function LibrariesScreen({
         />
         {filterCount ? (
           <View layout={{ paddingTop: 8 }}>
-            <PrimaryButton
-              label="Clear filters"
-              onPress={() => {
-                setGenre(undefined)
-                setMaxRuntime(undefined)
-                setUnwatchedOnly(false)
-                setSheet(null)
-              }}
-            />
+            <ActionBar>
+              <PrimaryButton
+                label="Clear filters"
+                onPress={() => {
+                  setGenre(undefined)
+                  setMaxRuntime(undefined)
+                  setUnwatchedOnly(false)
+                  setSheet(null)
+                }}
+              />
+            </ActionBar>
           </View>
         ) : null}
       </BottomSheet>
@@ -1020,10 +1020,10 @@ export function LibrariesScreen({
       </BottomSheet>
 
       <BottomSheet form open={createOpen} title="New collection" onClose={() => setCreateOpen(false)}>
-        <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
+        <View layout={{ paddingHorizontal: desktop ? 8 : 14, paddingBottom: 10 }}>
           <View
             layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
-            style={{ background: colors.surface, cornerRadius: 14 }}
+            style={{ background: desktop ? colors.elevated : colors.surface, cornerRadius: 14 }}
           >
             <TextInput
               placeholder="Collection name"
@@ -1036,8 +1036,10 @@ export function LibrariesScreen({
             />
           </View>
         </View>
-        <View layout={{ paddingHorizontal: 14, paddingBottom: 8 }}>
-          <PrimaryButton label="Create collection" onPress={create} disabled={!collectionName.trim()} />
+        <View layout={{ paddingHorizontal: desktop ? 8 : 14, paddingBottom: 8 }}>
+          <ActionBar>
+            <PrimaryButton label="Create collection" onPress={create} disabled={!collectionName.trim()} />
+          </ActionBar>
         </View>
       </BottomSheet>
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />

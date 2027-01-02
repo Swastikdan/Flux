@@ -215,7 +215,7 @@ function HeaderIconButton({
           justifyContent: 'center',
         }}
         style={{
-          cornerRadius: 10,
+          cornerRadius: 999,
           background: hovered ? hoverBg : 'transparent',
         }}
       >

@@ -544,44 +544,48 @@ export function HeroCarousel({
               {current.overview}
             </Text>
           ) : null}
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 }}>
-            {canPlay || canStream ? (
+          <View layout={{ marginTop: 6 }}>
+            <ButtonGroup>
+              {canPlay || canStream ? (
+                <Button
+                  joined
+                  icon={playIcon}
+                  label={resuming ? 'Resume' : 'Play'}
+                  size="large"
+                  background="#FFFFFF"
+                  color="#101012"
+                  onPress={() => onPlay(current)}
+                />
+              ) : null}
+              {trailer ? (
+                <Button
+                  joined
+                  icon={filmIcon}
+                  label="Trailer"
+                  size="large"
+                  background={canPlay || canStream ? HERO_TONAL : '#FFFFFF'}
+                  color={canPlay || canStream ? '#FFFFFF' : '#101012'}
+                  onPress={() => void openTrailer(trailer).catch(() => onOpen(current))}
+                />
+              ) : null}
               <Button
-                icon={playIcon}
-                label={resuming ? 'Resume' : 'Play'}
+                joined
+                icon={infoIcon}
                 size="large"
-                background="#FFFFFF"
-                color="#101012"
-                onPress={() => onPlay(current)}
-              />
-            ) : null}
-            {trailer ? (
-              <Button
-                icon={filmIcon}
-                variant="tonal"
-                label="Trailer"
-                size="large"
-                background="rgba(255,255,255,0.18)"
+                label="Details"
+                background={HERO_TONAL}
                 color="#FFFFFF"
-                onPress={() => void openTrailer(trailer).catch(() => onOpen(current))}
+                onPress={() => onOpen(current)}
               />
-            ) : null}
-            <Button
-              icon={infoIcon}
-              variant="tonal"
-              size="large"
-              label="Details"
-              background="rgba(255,255,255,0.18)"
-              color="#FFFFFF"
-              onPress={() => onOpen(current)}
-            />
-            <DesktopHeroCircleButton
-              icon={saved ? checkIcon : plusIcon}
-              tooltip={saved ? 'Remove from Watchlist' : 'Add to Watchlist'}
-              onPress={() =>
-                saved ? removeWatchlist(current.id) : setWatchStatus(current.id, 'watch-later')
-              }
-            />
+              <DesktopHeroCircleButton
+                joined
+                icon={saved ? checkIcon : plusIcon}
+                tooltip={saved ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                onPress={() =>
+                  saved ? removeWatchlist(current.id) : setWatchStatus(current.id, 'watch-later')
+                }
+              />
+            </ButtonGroup>
           </View>
         </View>
         {items.length > 1 ? (
@@ -866,14 +870,19 @@ export function HeroCarousel({
   )
 }
 
+/** Translucent, so the artwork shows through in both themes. */
+const HERO_TONAL = 'rgba(255,255,255,0.18)'
+
 function DesktopHeroCircleButton({
   icon,
   tooltip,
+  joined = false,
   size = 44,
   onPress,
 }: {
   icon: typeof previousIcon
   tooltip: string
+  joined?: boolean
   size?: number
   onPress: () => void
 }) {
@@ -883,9 +892,9 @@ function DesktopHeroCircleButton({
       tooltip={tooltip}
       hoverFill="rgba(255,255,255,0.32)"
       enforceMinSize={false}
-      pressScale={0.93}
+      pressScale={joined ? 0.985 : 0.93}
       layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
-      style={{ cornerRadius: 999, background: 'rgba(255,255,255,0.16)' }}
+      style={{ cornerRadius: joined ? 10 : 999, background: HERO_TONAL }}
     >
       <Icon source={icon} size={Math.round(size * 0.46)} color="#FFFFFF" />
     </Pressable>

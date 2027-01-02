@@ -348,6 +348,7 @@ function SettingsList({
     {
       label: 'App',
       pages: [
+        { page: 'about', title: 'About & updates', icon: downloadIcon },
         { page: 'general', title: 'General', icon: paletteIcon },
         { page: 'playback', title: 'Playback', icon: speedIcon },
         {
@@ -389,13 +390,9 @@ function SettingsList({
         },
       ],
     },
-    {
-      label: 'Other',
-      pages: [
-        ...(labsAvailable ? [{ page: 'labs' as const, title: 'Labs', icon: slidersIcon }] : []),
-        { page: 'about', title: 'About & updates', icon: downloadIcon },
-      ],
-    },
+    ...(labsAvailable
+      ? [{ label: 'Other', pages: [{ page: 'labs' as const, title: 'Labs', icon: slidersIcon }] }]
+      : []),
   ]
 
   const trimmed = query.trim().toLowerCase()

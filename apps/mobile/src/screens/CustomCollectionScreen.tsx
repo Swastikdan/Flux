@@ -1,4 +1,4 @@
-import { fieldHeight, pageGutter } from '@/desktop'
+import { desktop, fieldHeight, pageGutter } from '@/desktop'
 import {
   ScrollView,
   ScrollViewContent,
@@ -14,7 +14,7 @@ import folderIcon from '@/assets/icons/folder.svg'
 import plusIcon from '@/assets/icons/plus.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import { BottomSheet } from '@/components/BottomSheet'
-import { PrimaryButton, SecondaryButton } from '@/components/Buttons'
+import { ActionBar, PrimaryButton, SecondaryButton } from '@/components/Buttons'
 import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/Icon'
 import { Poster } from '@/components/Poster'
@@ -117,15 +117,27 @@ export function CustomCollectionScreen({
           {collection ? (
             <>
               {!collection.readonly ? (
-                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    justifyContent: desktop ? 'flex-end' : undefined,
+                    gap: 8,
+                  }}
+                >
                   <SecondaryButton
+                    size="compact"
                     label="Rename"
                     onPress={() => {
                       setRenameValue(collection.name)
                       setRenameOpen(true)
                     }}
                   />
-                  <SecondaryButton label="Delete collection" onPress={() => setDeleteOpen(true)} />
+                  <SecondaryButton
+                    size="compact"
+                    label="Delete collection"
+                    onPress={() => setDeleteOpen(true)}
+                  />
                 </View>
               ) : null}
               {titles.length ? (
@@ -133,13 +145,24 @@ export function CustomCollectionScreen({
                   {titles.slice(0, visibleLimit).map((title) => (
                     <View
                       key={title.id}
-                      layout={{ gap: 10, paddingHorizontal: 14, paddingVertical: 12 }}
+                      layout={{
+                        flexDirection: desktop ? 'row' : 'column',
+                        alignItems: desktop ? 'center' : undefined,
+                        gap: 10,
+                        paddingHorizontal: 14,
+                        paddingVertical: 12,
+                      }}
                       style={{ background: colors.surface, cornerRadius: 6 }}
                     >
                       <Pressable
                         onPress={() => navigation.push('Title', { id: title.id })}
                         onLongPress={() => setContextTarget({ title })}
-                        layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                        layout={{
+                          flex: desktop ? 1 : undefined,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                        }}
                       >
                         <Poster title={title} width={44} height={64} radius={8} />
                         <View layout={{ flex: 1, gap: 2 }}>
@@ -152,21 +175,26 @@ export function CustomCollectionScreen({
                             color={colors.muted}
                           >{`${title.year} · ${title.kind === 'series' ? 'TV Show' : 'Movie'}`}</Text>
                         </View>
-                        <Icon source={chevronRight} size={18} color={colors.muted} />
+                        {desktop && !collection.readonly ? null : (
+                          <Icon source={chevronRight} size={18} color={colors.muted} />
+                        )}
                       </Pressable>
                       {!collection.readonly ? (
                         <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                           <SecondaryButton
+                            size="compact"
                             label="Move up"
                             disabled={title.id === collection.titleIds[0]}
                             onPress={() => moveCollectionTitle(collection.id, title.id, -1)}
                           />
                           <SecondaryButton
+                            size="compact"
                             label="Move down"
                             disabled={title.id === collection.titleIds.at(-1)}
                             onPress={() => moveCollectionTitle(collection.id, title.id, 1)}
                           />
                           <SecondaryButton
+                            size="compact"
                             label="Remove title"
                             onPress={() => removeFromCollection(collection.id, title.id)}
                           />
@@ -183,16 +211,20 @@ export function CustomCollectionScreen({
                 />
               )}
               {visibleLimit < titles.length ? (
-                <SecondaryButton
-                  label="Show more titles"
-                  onPress={() => setVisibleLimit((count) => count + 20)}
-                />
+                <ActionBar>
+                  <SecondaryButton
+                    label="Show more titles"
+                    onPress={() => setVisibleLimit((count) => count + 20)}
+                  />
+                </ActionBar>
               ) : null}
               {canAdd && !alreadyAdded && !collection.readonly ? (
-                <PrimaryButton
-                  label="Add this title"
-                  onPress={() => addToCollection(collection.id, requestedTitle.id)}
-                />
+                <ActionBar>
+                  <PrimaryButton
+                    label="Add this title"
+                    onPress={() => addToCollection(collection.id, requestedTitle.id)}
+                  />
+                </ActionBar>
               ) : null}
             </>
           ) : creating ? (
@@ -211,10 +243,12 @@ export function CustomCollectionScreen({
                   layout={{ minHeight: fieldHeight }}
                 />
               </View>
-              <PrimaryButton label="Create collection" onPress={create} disabled={!name.trim()} />
-              {customCollections.length ? (
-                <SecondaryButton label="Cancel" onPress={() => setCreating(false)} />
-              ) : null}
+              <ActionBar>
+                <PrimaryButton label="Create collection" onPress={create} disabled={!name.trim()} />
+                {customCollections.length ? (
+                  <SecondaryButton label="Cancel" onPress={() => setCreating(false)} />
+                ) : null}
+              </ActionBar>
             </>
           ) : (
             <>
@@ -302,10 +336,10 @@ export function CustomCollectionScreen({
       </ScrollView>
 
       <BottomSheet form open={renameOpen} title="Rename collection" onClose={() => setRenameOpen(false)}>
-        <View layout={{ paddingHorizontal: 14, paddingBottom: 10 }}>
+        <View layout={{ paddingHorizontal: desktop ? 8 : 14, paddingBottom: 10 }}>
           <View
             layout={{ minHeight: fieldHeight, justifyContent: 'center', paddingHorizontal: 14 }}
-            style={{ background: colors.surface, cornerRadius: 14 }}
+            style={{ background: desktop ? colors.elevated : colors.surface, cornerRadius: 14 }}
           >
             <TextInput
               defaultValue={renameValue}
@@ -317,15 +351,17 @@ export function CustomCollectionScreen({
             />
           </View>
         </View>
-        <View layout={{ paddingHorizontal: 14, paddingBottom: 8 }}>
-          <PrimaryButton
-            label="Save name"
-            disabled={!renameValue.trim()}
-            onPress={() => {
-              if (collection) renameCollection(collection.id, renameValue.trim())
-              setRenameOpen(false)
-            }}
-          />
+        <View layout={{ paddingHorizontal: desktop ? 8 : 14, paddingBottom: 8 }}>
+          <ActionBar>
+            <PrimaryButton
+              label="Save name"
+              disabled={!renameValue.trim()}
+              onPress={() => {
+                if (collection) renameCollection(collection.id, renameValue.trim())
+                setRenameOpen(false)
+              }}
+            />
+          </ActionBar>
         </View>
       </BottomSheet>
 
@@ -334,22 +370,26 @@ export function CustomCollectionScreen({
         title="Delete collection?"
         onClose={() => setDeleteOpen(false)}
       >
-        <View layout={{ paddingHorizontal: 14, gap: 8, paddingBottom: 8 }}>
+        <View layout={{ paddingHorizontal: desktop ? 8 : 14, gap: desktop ? 12 : 8, paddingBottom: 8 }}>
           <Text weight="regular" fontSize={14} lineHeight={21} color={colors.muted}>
             Your titles will stay in the library.
           </Text>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}>
-            <Icon source={trashIcon} size={18} color={colors.danger} />
-          </View>
-          <PrimaryButton
-            label="Delete collection"
-            onPress={() => {
-              if (collection) deleteCollection(collection.id)
-              setDeleteOpen(false)
-              setSelectedId(undefined)
-              navigation.setParams?.({ id: undefined })
-            }}
-          />
+          {desktop ? null : (
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }}>
+              <Icon source={trashIcon} size={18} color={colors.danger} />
+            </View>
+          )}
+          <ActionBar>
+            <PrimaryButton
+              label="Delete collection"
+              onPress={() => {
+                if (collection) deleteCollection(collection.id)
+                setDeleteOpen(false)
+                setSelectedId(undefined)
+                navigation.setParams?.({ id: undefined })
+              }}
+            />
+          </ActionBar>
         </View>
       </BottomSheet>
       <TitleContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
