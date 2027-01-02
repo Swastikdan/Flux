@@ -90,7 +90,17 @@ async function readError(response: HttpResponse) {
   return `The server returned an error (code ${response.status}).`
 }
 
+/** The system's own error names internals, so people see what to do instead. */
 async function requestServer(url: string, init: HttpInit): Promise<HttpResponse> {
+  try {
+    return await sendRequest(url, init)
+  } catch {
+    if (init.signal?.aborted) throw new Error('Request cancelled.')
+    throw new Error('Couldn’t reach the server. Check that Flux Server is running.')
+  }
+}
+
+async function sendRequest(url: string, init: HttpInit): Promise<HttpResponse> {
   // Android and the Mac check a home server's own certificate, which fetch can't.
   if (Platform.OS !== 'android' && !desktop)
     return fetch(url, init as Parameters<typeof fetch>[1]) as Promise<HttpResponse>
