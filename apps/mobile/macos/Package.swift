@@ -7,12 +7,14 @@ let package = Package(
   platforms: [.macOS(.v13)],
   dependencies: [
     .package(path: "../.nitro/macos/NitroUIApp"),
+    .package(path: "../.nitro/macos/native/app-fluxlibrary"),
   ],
   targets: [
     .executableTarget(
       name: "FluxNitro",
       dependencies: [
         .product(name: "NitroUIApp", package: "NitroUIApp"),
+        .product(name: "FluxLibrary", package: "app-fluxlibrary"),
       ],
       swiftSettings: [
         .interoperabilityMode(.Cxx),

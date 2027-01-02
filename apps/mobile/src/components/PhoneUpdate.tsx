@@ -25,6 +25,8 @@ async function findMacUpdate(): Promise<UiUpdate> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 8000)
   try {
+    const native = Number(readText('flux.mac.native'))
+    const highest = Number(readText('flux.mac.highest'))
     // Every platform shares one release list, newest first.
     for (let page = 1; ; page++) {
       const response = await fetch(
@@ -33,7 +35,7 @@ async function findMacUpdate(): Promise<UiUpdate> {
       )
       if (!response.ok) throw new Error()
       const releases = (await response.json()) as GithubRelease[]
-      const newest = newestMacRelease(releases)
+      const newest = newestMacRelease(releases, native, highest)
       if (newest || releases.length < 100) return macUpdate(newest, getInstalledAppInfo().version)
     }
   } catch {

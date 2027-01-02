@@ -19,7 +19,7 @@ const branch = process.env.GITHUB_HEAD_REF || "main";
 const files = {
   test: [],
   package: [`Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`, "flux-server-macos-arm64.tar.gz"],
-  app: [`Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`],
+  app: ["mac-message", `Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg`],
 };
 
 if (!CIRCLECI_TOKEN || !CIRCLECI_PROJECT_SLUG || !CIRCLECI_PIPELINE_DEFINITION_ID) {
@@ -135,6 +135,8 @@ if (files[task].length && FLUX_BUILD_NUMBER) {
   const { items } = await circle(`${project}/${job.job_number}/artifacts`);
   const output = "dist/release-mac";
   await mkdir(output, { recursive: true });
+  if (task === "app" && items.some(({ path }) => path === "macos/Flux-Mac.hbc"))
+    files.app = ["mac-message", "Flux-Mac.hbc"];
   for (const name of files[task]) {
     const artifact = items.find(({ path }) => path === `macos/${name}`);
     if (!artifact) throw new Error(`CircleCI did not produce ${name}`);

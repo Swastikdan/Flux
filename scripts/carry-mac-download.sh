@@ -32,6 +32,6 @@ fi
 version="${name#Flux-}"
 version="${version%-mac-arm64.dmg}"
 # shellcheck disable=SC2016 # Backticks are Markdown.
-printf '\n### macOS player (unchanged since %s)\n\n- `%s`\n\nThe Mac app did not change in this release. This is the same download as in %s.\n' \
-  "$version" "$name" "$version" >> "$notes"
+printf '\n### macOS installer\n\n- `%s`\n\nThis installer is from %s. Compatible UI updates are available in Flux.\n' \
+  "$name" "$version" >> "$notes"
 echo "Carried $name from $tag"

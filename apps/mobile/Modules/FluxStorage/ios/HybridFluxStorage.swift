@@ -9,10 +9,14 @@ internal import UIKit
 #endif
 
 final class HybridFluxStorage: HybridFluxStorageSpec {
-  // Signed UI bundle updates are specific to the Android phone runtime.
+  // Mac update checks and installation use the existing desktop installer.
   static func checkUiUpdate() {}
   static func restartForUpdate(automatic: Bool) {}
-  static func confirmUiUpdate() {}
+  static func confirmUiUpdate() {
+    #if os(macOS)
+    NotificationCenter.default.post(name: Notification.Name("FluxUIStarted"), object: nil)
+    #endif
+  }
   static func isTelevision() -> Bool { false }
   static func setRemoteListener(listener: (any Callback<String, Bool>)?) {}
   static func setUiUpdateListener(listener: (any Callback<String, Void>)?) {}

@@ -19,6 +19,16 @@ case "${1:-}" in
     cp "dist/server-mac/Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg" dist/release-mac/
     ;;
   app)
+    (cd apps/mobile && bun install --frozen-lockfile)
+    mkdir -p dist/release-mac
+    if [[ -n "${FLUX_BUILD_NUMBER:-}" ]]; then
+      mkdir -p apps/mobile/.nitro/macos/bundle/release
+      bun scripts/mac-update.ts plan
+      if [[ -s dist/release-mac/Flux-Mac.hbc ]]; then
+        echo "Compatible Mac UI update"
+        exit 0
+      fi
+    fi
     # GitHub passes libraries built on macOS 26. CircleCI already runs macOS 26.
     if [[ -z "${FLUX_LIBMPV_SOURCE:-}" && ! -f /opt/homebrew/opt/mpv/lib/libmpv.2.dylib ]]; then
       HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv || {
@@ -26,9 +36,8 @@ case "${1:-}" in
         HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mpv
       }
     fi
-    (cd apps/mobile && bun install --frozen-lockfile)
     bun run build:mac
-    mkdir -p dist/release-mac
+    if [[ -n "${FLUX_BUILD_NUMBER:-}" ]]; then bun scripts/mac-update.ts native; fi
     cp dist/player-mac/Flux-*-mac-arm64.dmg dist/release-mac/
     ;;
   *)

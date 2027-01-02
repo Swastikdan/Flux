@@ -1,9 +1,15 @@
 import AppKit
 import Foundation
 import NitroUIApp
+@_spi(FluxApp) import FluxLibrary
 
 @MainActor
 final class AppDelegate: NitroUIAppDelegate {
+  #if !DEBUG
+  private lazy var update = MacBundles.launch()
+  override func resolveBundleURL() -> URL { update ?? super.resolveBundleURL() }
+  #endif
+
   override var windowTitle: String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Flux"
   }

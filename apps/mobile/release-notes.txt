@@ -1,2 +1,2 @@
-Buttons, menus and dialogs now look the same across the app. On the Mac, the player has a Next episode button and pages scroll more smoothly.
-Mac updates can install by themselves when you quit Flux. Turn on Auto update in Settings, About & updates.
+This Mac release adds smaller updates for interface changes and fixes. With Auto update on, Flux downloads them in the background and applies them the next time you open the app.
+If an update fails to start, Flux restores the previous interface on the next launch.
