@@ -22,7 +22,7 @@ A simpler alternative to Plex and Emby—no vendor accounts, cloud relays, ad-su
 
 ### 1. Local-first playback (no server required)
 
-* **macOS (`apps/mobile`)**: Native NitroUI app with `libmpv`. It replaces the [earlier Rust app](docs/MAC_MIGRATION.md). Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
+* **macOS (`apps/mobile`)**: Native NitroUI app with `libmpv`. It replaces the [earlier Rust app](docs/migrations/MAC_MIGRATION.md). Point it at local media folders for direct playback, or connect it to a Flux Server as a client.
 * **Android (`apps/mobile`)**: Native NitroUI app for title discovery, local folders and Flux Server. See the [Android transition](apps/mobile/README.md#android-transition) for install and migration details.
 
 ### 2. Optional server & browser UI (`apps/server`)
@@ -134,9 +134,9 @@ adb install -r Flux-tv-<version>.apk
 | --- | --- |
 | `apps/server` | Standalone Rust server (`axum`, `tokio`, SQLite) and embedded web UI |
 | `apps/web` | Static browser SPA served by `apps/server` |
-| `apps/macos` | Previous macOS app (Rust, GPUI + `libmpv`), [being retired](docs/MAC_MIGRATION.md) |
+| `apps/macos` | Previous macOS app (Rust, GPUI + `libmpv`), [being retired](docs/migrations/MAC_MIGRATION.md) |
 | `apps/server-macos` | macOS menu bar wrapper (`Flux Server.app`) |
-| `apps/mobile` | macOS, Android phone and iOS app (NitroUI) |
+| `apps/mobile` | macOS, Android phone and iOS app (NitroUI; standalone `bun.lock`, excluded from root Bun workspaces) |
 | `apps/tv` | Android TV / Google TV / Fire TV app (Kotlin, Compose for TV) |
 | `packages/api-client` | Shared routes for Mac, Android, and web, plus TypeScript requests and response types |
 | `packages/media-core` | Media identification rules for Rust and TypeScript |
@@ -220,5 +220,5 @@ and publishes the packages from GitHub.
 * [Server setup & migration](docs/SERVER_SETUP.md) — installation, LAN TLS, `Flux Server.app`, backups, and upgrades
 * [Playback preparation](docs/PLAYBACK_PREPARATION.md) — live browser conversion, opt-in background preparation, cache layout, and original replacement
 * [Server API](docs/API.md) — pairing, playback manifest, subtitles, catalog, and admin endpoints
-* [Mac app migration](docs/MAC_MIGRATION.md) — moving from the Rust app to NitroUI, and when the Rust app goes away
+* [Mac app migration](docs/migrations/MAC_MIGRATION.md) — moving from the Rust app to NitroUI, and when the Rust app goes away
 * [Testing](docs/TESTING.md) — CI checks, focused suites, and coverage rules

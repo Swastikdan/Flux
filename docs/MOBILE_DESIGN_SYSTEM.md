@@ -4,7 +4,7 @@ Authoritative guide for **Flux Android / NitroUI** (`apps/mobile`). Future agent
 
 - **Component library barrel**: `import { ... } from '@/ui'` ([index.ts](../apps/mobile/src/ui/index.ts))
 - **Theme source of truth**: [theme.ts](../apps/mobile/src/theme.ts) and [colors.xml](../apps/mobile/android/app/src/main/res/values/colors.xml)
-- **Interactive preview**: open [mobile-design-system.html](./mobile-design-system.html) in any browser (zero external dependencies; works offline)
+- **Interactive preview**: open [mobile-design-system.html](./audits/mobile-design-system.html) in any browser (zero external dependencies; works offline)
 
 ---
 
@@ -74,7 +74,7 @@ All icons live in `apps/mobile/src/assets/icons/*.svg` and are sourced from **So
 | **Bold (16)** | `arrow-left` → `arrow-left`, `more` → `menu-dots`, `home-filled` → `home-2`, `library-filled` → `library`, `search-filled` → `magnifier`, `settings-filled` → `settings`, `play` → `play`, `pause` → `pause`, `skip-back` → `skip-previous`, `skip-forward` → `skip-next`, `star` → `star`, `volume` → `volume-loud` *(tab & media solids)* |
 | **Linear (43)** | `home` → `home-2`, `library` → `library`, `search` → `magnifier`, `settings` → `settings`, `alert-triangle` → `danger-triangle`, `arrow-up-down` → `sort-vertical`, `bookmark` → `bookmark`, `calendar` → `calendar`, `cast` → `screencast`, `check` → `check`, `chevron-down/left/right/up` → `alt-arrow-*`, `clock` → `clock-circle`, `close` → `close`, `cloud` → `cloud`, `collections` → `layers`, `download` → `download-minimalistic`, `explore` → `compass`, `eye` → `eye`, `eye-off` → `eye-off`, `film` → `video-frame`, `folder` → `folder`, `fullscreen` → `full-screen`, `globe` → `global`, `hard-drive` → `ssd-round`, `headphones` → `headphones-round`, `info` → `info-circle`, `link` → `link`, `list-video` → `playlist`, `lock` → `lock-keyhole`, `minus` → `minus`, `mood-liked` → `smile-circle`, `mood-loved` → `heart`, `mood-mixed` → `expressionless-circle`, `mood-none` → `forbidden-circle`, `mood-not-for-me` → `sad-circle`, `plus` → `add`, `refresh` → `refresh`, `server-stack` → `server`, `sliders` → `tuning-2`, `speed` → `speedometer-middle`, `subtitles` → `subtitles`, `trash` → `trash-bin-trash`, `tv` → `tv`, `user` → `user-rounded` |
 
-*(Check exact SVGs visually in [mobile-design-system.html](./mobile-design-system.html).)*
+*(Check exact SVGs visually in [mobile-design-system.html](./audits/mobile-design-system.html).)*
 
 ---
 
@@ -109,7 +109,7 @@ When a new screen needs a slight variation:
 2. **Export any new prop type** from `@/ui` if external callers need it.
 3. **Never copy-paste** a component into a screen file or fork a parallel implementation.
 4. Keep minimum touch targets at **`48dp`** where practical (headers, circle buttons, action rows).
-5. Run `bun run arch:check && bun run build:check:mobile` after changes (and update [mobile-design-system.html](./mobile-design-system.html) when tokens, icons, or core primitives change).
+5. Run `bun run arch:check && bun run build:check:mobile` after changes (and update [mobile-design-system.html](./audits/mobile-design-system.html) when tokens, icons, or core primitives change).
 
 ---
 

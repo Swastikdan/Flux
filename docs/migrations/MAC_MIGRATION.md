@@ -14,7 +14,7 @@ This works because the NitroUI app is published under the file name the Rust upd
 
 ### What comes over
 
-[`RustImport.swift`](../apps/mobile/macos/Sources/FluxNitro/RustImport.swift) runs once, when the new app has no settings of its own and finds `~/Library/Application Support/Flux/Player`.
+[`RustImport.swift`](../../apps/mobile/macos/Sources/FluxNitro/RustImport.swift) runs once, when the new app has no settings of its own and finds `~/Library/Application Support/Flux/Player`.
 
 - Library folders, which are then scanned again
 - Resume points and watched videos
@@ -56,7 +56,7 @@ bun run build macos:rust
 
 Building the NitroUI app needs Xcode 27 and `brew install mpv`.
 
-On a pull request and on a release, [`mac-app.yml`](../.github/workflows/mac-app.yml) builds the app. A macOS 26 runner prepares the video libraries, because libraries from a newer macOS don't run on macOS 26. A change under `apps/macos` still runs the Rust tests but releases nothing.
+On a pull request and on a release, [`mac-app.yml`](../../.github/workflows/mac-app.yml) builds the app. A macOS 26 runner prepares the video libraries, because libraries from a newer macOS don't run on macOS 26. A change under `apps/macos` still runs the Rust tests but releases nothing.
 
 ## Steps
 
