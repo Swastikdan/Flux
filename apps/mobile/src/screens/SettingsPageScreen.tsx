@@ -347,7 +347,7 @@ function LicensesPage({ embedded = false }: { embedded?: boolean } = {}) {
             dataSource={source}
             renderers={licenseRenderers}
             contentPadding={{ top: 0, bottom: insets.bottom + keyboardInset + 28 }}
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator={desktop}
           />
         </View>
       )}

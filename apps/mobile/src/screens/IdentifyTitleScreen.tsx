@@ -172,7 +172,7 @@ export function IdentifyTitleScreen({ route }: { route: { params: { id: string }
         <ScrollView
           layout={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={desktop}
         >
           <ScrollViewContent
             layout={{

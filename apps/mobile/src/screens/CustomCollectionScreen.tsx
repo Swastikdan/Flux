@@ -104,7 +104,7 @@ export function CustomCollectionScreen({
       <ScrollView
         layout={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={desktop}
       >
         <ScrollViewContent
           layout={{
