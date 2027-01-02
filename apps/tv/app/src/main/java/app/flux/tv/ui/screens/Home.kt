@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -26,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import app.flux.tv.Flux
 import app.flux.tv.core.AppMode
 import app.flux.tv.model.PlayTarget
+import app.flux.tv.core.Device
 import app.flux.tv.model.Ref
 import app.flux.tv.model.Row
 import app.flux.tv.model.RowIcon
@@ -168,15 +169,17 @@ private fun HomeContent(catalog: Catalog, home: Home, nav: Nav) {
     Box(Modifier.fillMaxSize()) {
         Backdrop(hero?.backdrop)
         Column(Modifier.fillMaxSize().padding(start = RailWidth + 8.dp)) {
-            AnimatedContent(
-                targetState = hero,
-                contentKey = { it?.key },
-                transitionSpec = {
-                    (fadeIn(tween(Motion.enter, easing = Motion.EaseOut)) + slideInHorizontally(tween(Motion.enter, easing = Motion.EaseOut)) { it / 40 })
-                        .togetherWith(fadeOut(tween(Motion.exit)))
-                },
-                label = "hero",
-            ) { card -> Box(Modifier.height(HeroHeight)) { card?.let { HeroInfo(it) } } }
+            val info = @Composable { card: Card? -> Box(Modifier.height(HeroHeight)) { card?.let { HeroInfo(it) } } }
+            if (Device.lowRam) {
+                key(hero?.key) { info(hero) }
+            } else {
+                AnimatedContent(
+                    targetState = hero,
+                    contentKey = { it?.key },
+                    transitionSpec = { fadeIn(tween(Motion.enter, easing = Motion.EaseOut)).togetherWith(fadeOut(tween(Motion.exit))) },
+                    label = "hero",
+                ) { card -> info(card) }
+            }
             CompositionLocalProvider(LocalBringIntoViewSpec provides rowPivot) {
                 LazyColumn(
                     state = listState,

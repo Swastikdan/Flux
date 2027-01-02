@@ -17,7 +17,7 @@ import {
   type Animator,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import filmIcon from '@/assets/icons/film.svg'
 import infoIcon from '@/assets/icons/info.svg'
 import pauseIcon from '@/assets/icons/pause.svg'
@@ -50,6 +50,7 @@ import { FactBar } from '@/components/FactBar'
 import { Icon } from '@/components/Icon'
 import { Button, ButtonGroup, CircleButton } from '@/components/Buttons'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
@@ -97,6 +98,7 @@ export function HeroCarousel({
   const { language, region } = getMetadataPreferences()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
+  const motionAllowed = useContext(MotionAllowed)
   const [ambient, setAmbient] = useState<string | null>(null)
   const [interacting, setInteracting] = useState(false)
   const [outgoingArt, setOutgoingArt] = useState<{
@@ -297,9 +299,10 @@ export function HeroCarousel({
     } else if (next?.logoPath) {
       void warmArtwork(posterUrl(next.logoPath, LOGO_SIZE)).catch(() => undefined)
     }
-    if (desktop || paused || interacting) {
+    if (desktop || paused || interacting || !motionAllowed) {
       progressAnimRef.current?.stopAnimation(true)
       progressAnimRef.current = null
+      if (!motionAllowed) progressBarRef.current?.setTranslation(0, 0, 0)
       return
     }
     const bar = progressBarRef.current
@@ -330,6 +333,7 @@ export function HeroCarousel({
     nextIndex,
     paused,
     interacting,
+    motionAllowed,
     active,
     online,
     language,
@@ -800,24 +804,26 @@ export function HeroCarousel({
               gap: 2,
             }}
           >
-            <Pressable
-              onPress={() => setPaused((value) => !value)}
-              haptic="selection"
-              pressScale={0.9}
-              enforceMinSize={false}
-              layout={{
-                width: 44,
-                height: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Icon
-                source={paused ? playIcon : pauseIcon}
-                size={paused ? 11 : 12}
-                color={alphaColor(colors.ink, 0.85)}
-              />
-            </Pressable>
+            {motionAllowed ? (
+              <Pressable
+                onPress={() => setPaused((value) => !value)}
+                haptic="selection"
+                pressScale={0.9}
+                enforceMinSize={false}
+                layout={{
+                  width: 44,
+                  height: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon
+                  source={paused ? playIcon : pauseIcon}
+                  size={paused ? 11 : 12}
+                  color={alphaColor(colors.ink, 0.85)}
+                />
+              </Pressable>
+            ) : null}
             {items.map((item, dotIndex) => {
               const activeDot = dotIndex === index
               return (

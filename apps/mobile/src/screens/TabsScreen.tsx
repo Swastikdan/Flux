@@ -336,6 +336,7 @@ export function TabsScreen() {
   const pages = useRef<Partial<Record<Tab, ViewRef>>>({})
   const animators = useRef<Partial<Record<Tab, Animator>>>({})
   const step = useRef(0)
+  const motionAllowed = useContext(MotionAllowed)
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const showTab = useCallback((next: Tab) => {
@@ -372,9 +373,10 @@ export function TabsScreen() {
     }
     const node = pages.current[tab]
     if (node) {
-      if (step.current === 0) {
+      if (step.current === 0 || !motionAllowed) {
         node.setTranslation(0, 0, 0)
         node.opacity = 1
+        step.current = 0
       } else {
         node.setTranslation(step.current * 14, 0, 0)
         node.opacity = 0
@@ -387,7 +389,7 @@ export function TabsScreen() {
         step.current = 0
       }
     }
-  }, [tab, loaded])
+  }, [tab, loaded, motionAllowed])
 
   useEffect(
     () => () => {

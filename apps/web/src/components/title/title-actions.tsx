@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bookmark,
   Captions,
+  ChevronDown,
   CircleCheck as CheckCircle2,
   Circle,
   Download,
@@ -27,6 +28,9 @@ import { cx } from "@/lib/cx";
 import type { useItemFlags } from "@/lib/use-item-flags";
 import type { TitleWatchMutations } from "@/components/title/use-title-watch";
 import { triggerFileDownload } from "@/components/title/title-download-modal";
+
+/** Titles with more parts than this list them in a menu. */
+const MAX_PART_BUTTONS = 3;
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
 
@@ -80,6 +84,13 @@ export function TitleActions({
     },
   });
 
+  const playPart = (fileId: string) =>
+    void navigate({
+      to: "/watch/$fileId",
+      params: { fileId },
+      state: { playerFromTitle: true },
+    });
+
   return (
     <>
       <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -100,18 +111,35 @@ export function TitleActions({
           {parts && parts.length > 1 && ` · Part ${parts[0].number}`}
         </button>
 
-        {parts?.slice(1).map((part) => (
+        {parts && parts.length > MAX_PART_BUTTONS && (
+          <Dropdown>
+            <Dropdown.Trigger className="hero-secondary">
+              Parts
+              <ChevronDown size={18} aria-hidden />
+            </Dropdown.Trigger>
+            <Dropdown.Popover placement="bottom start">
+              <Dropdown.Menu onAction={(key) => playPart(String(key))}>
+                {parts.slice(1).map((part) => (
+                  <Dropdown.Item
+                    key={part.fileId}
+                    id={String(part.fileId)}
+                    textValue={`Part ${part.number}`}
+                  >
+                    <Play size={14} className="shrink-0 text-muted" />
+                    <span>Part {part.number}</span>
+                  </Dropdown.Item>
+                ))}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
+        )}
+
+        {(parts && parts.length > MAX_PART_BUTTONS ? [] : parts)?.slice(1).map((part) => (
           <button
             key={part.fileId}
             type="button"
             className="hero-secondary"
-            onClick={() =>
-              navigate({
-                to: "/watch/$fileId",
-                params: { fileId: String(part.fileId) },
-                state: { playerFromTitle: true },
-              })
-            }
+            onClick={() => playPart(String(part.fileId))}
           >
             <Play size={18} fill="currentColor" aria-hidden />
             Part {part.number}

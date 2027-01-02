@@ -3,6 +3,8 @@
 import { Menu } from "@videojs/react";
 import { Layers } from "@keyline-icons/react";
 
+import { formatBytes } from "@/lib/format";
+
 import { MenuChevron } from "@/components/videojs/ui/menu-chevron";
 import {
   menuBackItemClass,
@@ -57,9 +59,7 @@ export function VersionsMenu({
                 className="flex items-center justify-between gap-3 rounded-media-menu-item px-2 py-1.5 text-start text-xs transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
               >
                 <span className="truncate">{version.label}</span>
-                <span className="shrink-0 text-[10px] opacity-60">
-                  {(version.size / (1024 * 1024 * 1024)).toFixed(2)} GB
-                </span>
+                <span className="shrink-0 text-[10px] opacity-60">{formatBytes(version.size)}</span>
                 {selected && <span className="shrink-0 text-[10px] opacity-80">Current</span>}
               </button>
             );

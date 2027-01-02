@@ -265,6 +265,15 @@ pub(super) async fn put_settings(ctx: Ctx, Json(body): Json<Value>) -> Response 
     {
         return api_error("Invalid request.", 422);
     }
+    // Same limits as the settings page.
+    let outside = |key: &str, range: std::ops::RangeInclusive<u64>| {
+        patch
+            .get(key)
+            .is_some_and(|v: &Value| !v.as_u64().is_some_and(|n| range.contains(&n)))
+    };
+    if outside("prefetchMaxCacheMb", 10..=500) || outside("prefetchMaxConcurrent", 1..=10) {
+        return api_error("Invalid request.", 422);
+    }
     if body
         .get("bindAddress")
         .and_then(Value::as_str)

@@ -19,6 +19,7 @@ import {
   type ReactNode,
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -34,6 +35,7 @@ import lockIcon from '@/assets/icons/lock.svg'
 import { Button, Chip, CircleButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Pressable } from '@/components/Pressable'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 import type { ScrubState } from '@/components/PlayerTimeline'
 import { SUBTITLE_SIZES, SUBTITLE_STYLES, type SubtitleStylePreset } from '@/player-tracks'
@@ -114,24 +116,29 @@ export function BoostBadge() {
 export function SeekSideOverlay({ seconds }: { seconds: number | null }) {
   const colors = useColors()
   const boxRef = useRef<ViewRef>(null)
-  const animRef = useRef<Animator | null>(null)
+  const motionAllowed = useContext(MotionAllowed)
+  // Zero is a real total while a burst reverses direction.
+  const visible = seconds != null
+  const wasVisible = useRef(false)
 
-  useEffect(() => {
+  // Only a touch burst animates, and only when the badge first appears. Later
+  // totals change the number in place so it stays readable.
+  useLayoutEffect(() => {
+    const entering = visible && !wasVisible.current
+    wasVisible.current = visible
     const node = boxRef.current
-    if (!node || seconds == null) return
-    animRef.current?.stopAnimation(true)
-    node.opacity = 0
-    node.setScale(0.9, 0.9, 1)
-    const anim = node.animate(0.12, AnimationCurve.EaseOut, () => {
+    if (!node || !visible) return
+    const settle = () => {
       node.opacity = 1
       node.setScale(1, 1, 1)
-    })
-    animRef.current = anim
-    anim.startAnimation()
-    return () => {
-      animRef.current?.stopAnimation(true)
     }
-  }, [seconds])
+    if (desktop || !motionAllowed || !entering) return settle()
+    node.opacity = 0
+    node.setScale(0.9, 0.9, 1)
+    const anim = node.animate(0.12, AnimationCurve.EaseOut, settle)
+    anim.startAnimation()
+    return () => anim.stopAnimation(true)
+  }, [visible, motionAllowed])
 
   if (seconds == null) return null
   const forward = seconds > 0

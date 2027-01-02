@@ -93,7 +93,7 @@ import {
 import { Notice } from '@/components/Notice'
 import { Poster } from '@/components/Poster'
 import { PullToRefresh } from '@/components/PullToRefresh'
-import { ShimmerBlock } from '@/components/Shimmer'
+import { MotionAllowed, ShimmerBlock, ShimmerVisibility } from '@/components/Shimmer'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { ActionRow } from '@/components/ActionRow'
 import { Pressable } from '@/components/Pressable'
@@ -528,12 +528,15 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
     downloadStatus === 'queued' || downloadStatus === 'downloading' || downloadStatus === 'paused'
   const overlayRef = useRef<ViewRef>(null)
   const overlayAnimRef = useRef<Animator | null>(null)
+  const motionAllowed = useContext(MotionAllowed)
+  const screenVisible = useContext(ShimmerVisibility)
+  const pulsing = downloadStatus === 'downloading' && !selecting && motionAllowed && screenVisible
 
   useEffect(() => {
     const node = overlayRef.current
     overlayAnimRef.current?.stopAnimation(true)
     overlayAnimRef.current = null
-    if (!node || downloadStatus !== 'downloading') {
+    if (!node || !pulsing) {
       if (node) node.opacity = 1
       return
     }
@@ -557,7 +560,7 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
       overlayAnimRef.current?.stopAnimation(true)
       overlayAnimRef.current = null
     }
-  }, [downloadStatus])
+  }, [pulsing])
 
   return (
     <View layout={{ paddingHorizontal: pageGutter, paddingBottom: 8 }}>

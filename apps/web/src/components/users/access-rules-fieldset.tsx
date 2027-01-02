@@ -1,12 +1,16 @@
 /// "Library access" section of the user editor: library, folder, and title
 /// grants or exclusions, with suggestions from the server's catalog.
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Button, Input, ListBox, Select } from "@heroui/react";
 import { Plus, Bin2 as Trash2 } from "@keyline-icons/react";
 import type { AccountUser } from "@/auth";
 import { queries } from "@/queries";
+import { useDebounce } from "@/lib/use-debounce";
 import { ERROR_TEXT } from "@/components/users/shared";
+
+/** The server rejects more rules than this. */
+const MAX_RULES = 500;
 
 export type Rule = {
   scope: "library" | "folder" | "item";
@@ -29,7 +33,11 @@ export function AccessRulesFieldset({
   busy: boolean;
 }) {
   const libraries = useQuery(queries.libraries());
-  const titles = useQuery(queries.items({}));
+  // Recent titles until someone types; then the server searches the whole catalog.
+  const [titleQuery, setTitleQuery] = useState("");
+  const recent = useQuery(queries.items({}));
+  const matches = useQuery(queries.search(useDebounce(titleQuery, 300)));
+  const suggestions = (titleQuery.trim() && matches.data?.titles) || recent.data?.items;
 
   return (
     <fieldset className="space-y-3 pt-5" disabled={busy}>
@@ -56,7 +64,7 @@ export function AccessRulesFieldset({
         )}
       </datalist>
       <datalist id={`items-${user.id}`}>
-        {titles.data?.items.map((item) => (
+        {suggestions?.map((item) => (
           <option key={item.id} value={item.publicId || item.id}>
             {item.name}
           </option>
@@ -173,14 +181,16 @@ export function AccessRulesFieldset({
                   list={`${rule.scope === "library" ? "libraries" : rule.scope === "folder" ? "folders" : "items"}-${user.id}`}
                   aria-label="Permission target"
                   required
+                  maxLength={1000}
                   disabled={busy}
                   className="mt-1 w-full"
                   value={rule.target}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    if (rule.scope === "item") setTitleQuery(e.target.value);
                     setRules(
                       shown.map((r, i) => (i === index ? { ...r, target: e.target.value } : r)),
-                    )
-                  }
+                    );
+                  }}
                 />
               </label>
             </div>
@@ -191,7 +201,7 @@ export function AccessRulesFieldset({
       <Button
         variant="secondary"
         size="sm"
-        isDisabled={existing.isLoading || busy}
+        isDisabled={existing.isLoading || busy || shown.length >= MAX_RULES}
         onPress={() => setRules([...shown, { scope: "library", target: "", allowed: true }])}
       >
         <Plus size={14} />

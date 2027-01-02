@@ -117,9 +117,14 @@ function UserRow({
       }
       meta={user.disabled ? "Cannot sign in until re-enabled" : restriction}
       actions={
-        <Button variant="secondary" size="sm" onPress={onManage}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={onManage}
+          aria-label={`Manage ${user.username}`}
+        >
           <Pencil size={14} />
-          Manage
+          <span className="hidden min-[420px]:inline">Manage</span>
         </Button>
       }
     />

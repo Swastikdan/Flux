@@ -3,8 +3,12 @@ version: 2.1
 parameters:
   macos-task:
     type: enum
-    enum: [none, test, package]
+    enum: [none, test, package, app, ios, ios-check]
     default: none
+  xcode:
+    type: enum
+    enum: ["26.6", "27.3"]
+    default: "26.6"
   release-sha:
     type: string
     default: ""
@@ -24,7 +28,7 @@ functions:
 jobs:
   macos:
     macos:
-      xcode: "26.6"
+      xcode: << pipeline.parameters.xcode >>
     resource_class: m4pro.medium
     environment:
       MACOS_TASK: << pipeline.parameters.macos-task >>
@@ -43,21 +47,28 @@ jobs:
             [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
             git merge-base --is-ancestor "$RELEASE_SHA" HEAD
             git checkout --detach "$RELEASE_SHA"
-      - run:
-          name: Prepare Rust
-          command: |
-            echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> "$BASH_ENV"
-            source "$BASH_ENV"
-            if ! command -v rustup; then
-              curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
-            fi
-      - restore_cache:
-          keys:
-            - cargo-macos-<< pipeline.parameters.macos-task >>-{{ checksum "apps/macos/Cargo.lock" }}-{{ checksum "apps/server/Cargo.lock" }}
-            - cargo-macos-<< pipeline.parameters.macos-task >>-
+      - when:
+          condition: &rust
+            or:
+              - equal: [test, << pipeline.parameters.macos-task >>]
+              - equal: [package, << pipeline.parameters.macos-task >>]
+          steps:
+            - run:
+                name: Prepare Rust
+                command: |
+                  echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> "$BASH_ENV"
+                  source "$BASH_ENV"
+                  if ! command -v rustup; then
+                    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+                  fi
+            - restore_cache:
+                keys:
+                  - cargo-macos-<< pipeline.parameters.macos-task >>-{{ checksum "apps/macos/Cargo.lock" }}-{{ checksum "apps/server/Cargo.lock" }}
+                  - cargo-macos-<< pipeline.parameters.macos-task >>-
       - when:
           condition:
-            equal: [package, << pipeline.parameters.macos-task >>]
+            not:
+              equal: [test, << pipeline.parameters.macos-task >>]
           steps:
             - setup-node:
                 with:
@@ -81,19 +92,25 @@ jobs:
           name: Run the macOS release task
           command: bash scripts/ci/macos-release.sh "$MACOS_TASK"
           no_output_timeout: 25m
-      - run:
-          name: Ensure Cargo target directories exist for caching
-          command: mkdir -p ~/.cargo/registry ~/.cargo/git apps/macos/target apps/server/target
-      - save_cache:
-          key: cargo-macos-<< pipeline.parameters.macos-task >>-{{ checksum "apps/macos/Cargo.lock" }}-{{ checksum "apps/server/Cargo.lock" }}
-          paths:
-            - ~/.cargo/registry
-            - ~/.cargo/git
-            - apps/macos/target
-            - apps/server/target
+      - when:
+          condition: *rust
+          steps:
+            - run:
+                name: Ensure Cargo target directories exist for caching
+                command: mkdir -p ~/.cargo/registry ~/.cargo/git apps/macos/target apps/server/target
+            - save_cache:
+                key: cargo-macos-<< pipeline.parameters.macos-task >>-{{ checksum "apps/macos/Cargo.lock" }}-{{ checksum "apps/server/Cargo.lock" }}
+                paths:
+                  - ~/.cargo/registry
+                  - ~/.cargo/git
+                  - apps/macos/target
+                  - apps/server/target
       - when:
           condition:
-            equal: [package, << pipeline.parameters.macos-task >>]
+            or:
+              - equal: [package, << pipeline.parameters.macos-task >>]
+              - equal: [app, << pipeline.parameters.macos-task >>]
+              - equal: [ios, << pipeline.parameters.macos-task >>]
           steps:
             - store_artifacts:
                 path: dist/release-mac
@@ -102,8 +119,7 @@ jobs:
 workflows:
   macos-fallback:
     when:
-      or:
-        - equal: [test, << pipeline.parameters.macos-task >>]
-        - equal: [package, << pipeline.parameters.macos-task >>]
+      not:
+        equal: [none, << pipeline.parameters.macos-task >>]
     jobs:
       - macos

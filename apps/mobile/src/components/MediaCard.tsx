@@ -1,6 +1,6 @@
-import { desktop, useDesktopInteraction } from '@/desktop'
+import { desktop, tv, useDesktopInteraction } from '@/desktop'
 import { AnimationCurve, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import playIcon from '@/assets/icons/play.svg'
 import { wideCardHeight } from '@/layout-metrics'
 import { usePosterGrid } from '@/responsive'
@@ -12,12 +12,14 @@ import { Icon } from '@/components/Icon'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { ProgressRing } from '@/components/ProgressRing'
+import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
-/** Slowly zooms a card's artwork under the pointer and fades in its play button. */
+/** Zooms a card's artwork under the pointer and fades in its play button. */
 export function useHoverArtwork(hovered: boolean, playShown = hovered) {
+  const motionAllowed = useContext(MotionAllowed)
   const artRef = useRef<ViewRef>(null)
   const playRef = useRef<ViewRef>(null)
   const animRef = useRef<Animator | null>(null)
@@ -30,18 +32,25 @@ export function useHoverArtwork(hovered: boolean, playShown = hovered) {
   }, [])
 
   useEffect(() => {
-    if (!desktop) return
+    // A remote never hovers, so TV keeps the resting state.
+    if (!desktop || tv) return
     const art = artRef.current
+    const play = playRef.current
+    if (!motionAllowed) {
+      art?.setScale(1, 1, 1)
+      play?.setScale(1, 1, 1)
+      if (play) play.opacity = playShown ? 1 : 0
+      return
+    }
     if (art) {
       animRef.current?.stopAnimation(true)
       const scale = hovered ? 1.025 : 1
-      const anim = art.animate(0.5, AnimationCurve.EaseOut, () => {
+      const anim = art.animate(0.18, AnimationCurve.EaseOut, () => {
         art.setScale(scale, scale, 1)
       })
       animRef.current = anim
       anim.startAnimation()
     }
-    const play = playRef.current
     if (play) {
       playAnimRef.current?.stopAnimation(true)
       const pScale = playShown ? 1 : 0.86
@@ -56,7 +65,7 @@ export function useHoverArtwork(hovered: boolean, playShown = hovered) {
       animRef.current?.stopAnimation(true)
       playAnimRef.current?.stopAnimation(true)
     }
-  }, [hovered, playShown])
+  }, [hovered, playShown, motionAllowed])
 
   return { artRef, playRef }
 }

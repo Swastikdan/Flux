@@ -5,7 +5,7 @@ import { Button, Input, Modal } from "@heroui/react";
 import { X } from "@keyline-icons/react";
 import { accountRequest } from "@/auth";
 import { PasswordInput } from "@/components/password-input";
-import { ERROR_TEXT } from "@/components/users/shared";
+import { ERROR_TEXT, USERNAME_INPUT } from "@/components/users/shared";
 
 export function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const cache = useQueryClient();
@@ -74,6 +74,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
                   Username
                   <Input
                     required
+                    {...USERNAME_INPUT}
                     autoFocus
                     autoComplete="off"
                     value={username}
@@ -107,7 +108,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
               <Button variant="secondary" onPress={onClose} isDisabled={busy}>
                 Cancel
               </Button>
-              <Button variant="primary" onPress={() => void submit()} isDisabled={busy}>
+              <Button type="submit" form="create-user-form" variant="primary" isDisabled={busy}>
                 {busy ? "Creating…" : "Create user"}
               </Button>
             </Modal.Footer>

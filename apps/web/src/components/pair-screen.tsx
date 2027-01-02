@@ -81,6 +81,8 @@ export function PairScreen({ serverUrl, onPaired }: { serverUrl: string; onPaire
                 Username
                 <Input
                   required
+                  minLength={3}
+                  maxLength={40}
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}

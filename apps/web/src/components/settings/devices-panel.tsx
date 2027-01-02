@@ -13,6 +13,7 @@ import {
   type AuthDevice,
   type PairingCode,
 } from "@/auth";
+import { formatTimestamp } from "@/lib/format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   SettingsCard,
@@ -123,6 +124,14 @@ export function DevicesPanel() {
         <SettingsCard>
           {list.map((device) => {
             const current = device.id === currentDeviceId;
+            const lastSeen = formatTimestamp(device.lastSeen);
+            const activity = device.revoked
+              ? "No longer signed in"
+              : lastSeen
+                ? `Last seen ${lastSeen}`
+                : device.lastSeen
+                  ? "Signed in"
+                  : "Not used yet";
             return (
               <SettingsItem
                 key={device.id}
@@ -142,16 +151,7 @@ export function DevicesPanel() {
                     {device.revoked && <SettingsTag tone="danger">Signed out</SettingsTag>}
                   </>
                 }
-                meta={
-                  <>
-                    {device.revoked
-                      ? "No longer signed in"
-                      : device.lastSeen
-                        ? `Last seen ${formatTimestamp(device.lastSeen)}`
-                        : "Not used yet"}
-                    {device.lastIp ? ` from ${device.lastIp}` : ""}
-                  </>
-                }
+                meta={device.lastIp ? `${activity} from ${device.lastIp}` : activity}
                 actions={
                   device.revoked ? (
                     <Button
@@ -207,21 +207,4 @@ export function DevicesPanel() {
       />
     </SettingsPage>
   );
-}
-
-/** SQLite timestamps are UTC without a timezone suffix. */
-function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "Not yet";
-  try {
-    const date = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
-    if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString([], {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return value;
-  }
 }

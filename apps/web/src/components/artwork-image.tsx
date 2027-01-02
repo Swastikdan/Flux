@@ -6,7 +6,7 @@
 /// needs, up to the true original). While the image loads, a shimmer fills the
 /// positioned parent; the picture is revealed only once it has fully
 /// downloaded and decoded, so it never paints in progressively.
-import { useMemo, type CSSProperties, type ReactEventHandler } from "react";
+import { useMemo, type CSSProperties, type ReactEventHandler, type ReactNode } from "react";
 import { artworkUrl } from "@/lib/artwork-url";
 import { cx } from "@/lib/cx";
 import { useImageReady } from "@/lib/use-image-ready";
@@ -57,6 +57,8 @@ export interface ArtworkImageProps {
   decoding?: "async" | "sync" | "auto";
   style?: CSSProperties;
   onError?: ReactEventHandler<HTMLImageElement>;
+  /** Shown when there is no artwork or it fails to load. */
+  fallback?: ReactNode;
 }
 
 export function ArtworkImage({
@@ -71,14 +73,15 @@ export function ArtworkImage({
   decoding = "async",
   style,
   onError,
+  fallback = null,
 }: ArtworkImageProps) {
-  const fallback = artworkUrl(src);
+  const original = artworkUrl(src);
   const showShimmer = shimmer ?? kind !== "logo";
 
   const source = useMemo(() => {
-    if (!fallback || typeof window === "undefined") return null;
+    if (!original || typeof window === "undefined") return null;
     try {
-      const url = new URL(fallback, window.location.origin);
+      const url = new URL(original, window.location.origin);
       // Only Flux's own artwork route supports sizes.
       if (!url.pathname.includes("/api/images/")) return null;
       const widths = WIDTHS[kind];
@@ -93,11 +96,11 @@ export function ArtworkImage({
     } catch {
       return null;
     }
-  }, [fallback, kind]);
+  }, [original, kind]);
 
-  const image = useImageReady(source?.src ?? fallback);
+  const image = useImageReady(source?.src ?? original);
 
-  if (!fallback) return null;
+  if (!original || (image.failed && fallback)) return fallback;
 
   return (
     <>
@@ -106,7 +109,7 @@ export function ArtworkImage({
       )}
       <img
         ref={image.ref}
-        src={source?.src ?? fallback}
+        src={source?.src ?? original}
         srcSet={source?.srcSet}
         sizes={source ? (sizes ?? DEFAULT_SIZES[kind]) : undefined}
         alt={alt}

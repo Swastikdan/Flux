@@ -70,10 +70,11 @@ function ListRoute() {
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-4 gap-y-7">
           {items.map((item) => (
-            <div key={item.id} className="relative">
+            <div key={item.id} className="relative flex min-w-0 flex-col">
               <Poster
                 item={item}
                 sizes="(min-width: 1280px) 220px, (min-width: 768px) 200px, 180px"
+                className="aspect-[2/3] h-auto w-full"
               />
               {kind === "hidden" && (
                 <button

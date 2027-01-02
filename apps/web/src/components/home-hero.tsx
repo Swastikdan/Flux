@@ -15,7 +15,8 @@ import { cx } from "@/lib/cx";
 import { useItemFlags } from "@/lib/use-item-flags";
 import { ArtworkImage } from "@/components/artwork-image";
 import type { ItemCard } from "@/client";
-import { LoadingImage } from "@/components/loading-image";
+import { TitleLogo } from "@/components/title-logo";
+import { clampPercent, formatRuntime } from "@/lib/format";
 
 const ADVANCE_MS = 7000;
 
@@ -38,10 +39,12 @@ function slidePlayback(item: ItemCard) {
   const duration = watch?.duration || (item.runtime ? item.runtime * 60 : 0);
   // Remaining time only reads well when the length is known.
   const minutesLeft =
-    resuming && watch && duration > 0
-      ? Math.max(1, Math.ceil((duration - watch.position) / 60))
+    resuming && watch && duration > watch.position
+      ? Math.ceil((duration - watch.position) / 60)
       : null;
-  return { resuming, fileId, canPlay: fileId != null, percent: watch?.percent ?? 0, minutesLeft };
+  // Same source as the remaining time, so the bar and the label agree.
+  const percent = watch && duration > 0 ? (watch.position / duration) * 100 : 0;
+  return { resuming, fileId, canPlay: fileId != null, percent, minutesLeft };
 }
 
 function HeroSlide({ item, light }: { item: ItemCard; light: boolean }) {
@@ -100,32 +103,27 @@ function HeroSlide({ item, light }: { item: ItemCard; light: boolean }) {
       <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-[var(--app-max)] flex-col justify-end px-[var(--app-gutter)] pb-20 pt-20 sm:pb-24 lg:pb-24">
         <div className="hero-copy min-w-0 max-w-[44rem]">
           {item.genres.length > 0 && (
-            <div className="mb-4 flex gap-2" aria-label="Genres">
+            <div className="mb-4 flex flex-wrap gap-2" aria-label="Genres">
               {item.genres.slice(0, 3).map((genre) => (
                 <span
                   key={genre}
-                  className="inline-block h-7 truncate rounded-full bg-foreground/10 px-3 text-[0.6875rem] leading-7 font-semibold text-foreground backdrop-blur-[12px]"
+                  title={genre}
+                  className="inline-block h-7 max-w-full truncate rounded-full bg-foreground/10 px-3 text-[0.6875rem] leading-7 font-semibold text-foreground backdrop-blur-[12px]"
                 >
                   {genre}
                 </span>
               ))}
             </div>
           )}
-          {logo && !light ? (
-            <>
-              <h1 className="sr-only">{item.name}</h1>
-              <LoadingImage
-                src={logo}
-                shimmer={false}
-                alt=""
-                className="mb-5 max-h-[4.5rem] max-w-[15rem] object-contain object-left drop-shadow-[0_4px_30px_rgba(0,0,0,0.55)] sm:max-h-[6.5rem] sm:max-w-[23rem] lg:max-h-[7.5rem] lg:max-w-[28rem]"
-              />
-            </>
-          ) : (
+          <TitleLogo
+            src={light ? null : logo}
+            name={item.name}
+            className="mb-5 max-h-[4.5rem] max-w-[15rem] object-contain object-left drop-shadow-[0_4px_30px_rgba(0,0,0,0.55)] sm:max-h-[6.5rem] sm:max-w-[23rem] lg:max-h-[7.5rem] lg:max-w-[28rem]"
+          >
             <h1 className="display-title mb-4 line-clamp-3 max-w-[18ch] text-[clamp(1.85rem,4vw,4rem)] text-foreground [overflow-wrap:anywhere]">
               {item.name}
             </h1>
-          )}
+          </TitleLogo>
 
           <div className="flex flex-wrap items-center gap-[0.55rem] text-xs font-medium text-foreground/75">
             {item.playSubtitle && (
@@ -154,7 +152,7 @@ function HeroSlide({ item, light }: { item: ItemCard; light: boolean }) {
             {item.runtime != null && item.runtime > 0 && (
               <>
                 <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-foreground/35" />
-                <span>{item.runtime} min</span>
+                <span>{formatRuntime(item.runtime)}</span>
               </>
             )}
             <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-foreground/35" />
@@ -183,9 +181,9 @@ function HeroSlide({ item, light }: { item: ItemCard; light: boolean }) {
               {canPlay && minutesLeft != null ? (
                 <>
                   <span aria-hidden className="hero-progress">
-                    <span style={{ width: `${Math.min(100, percent)}%` }} />
+                    <span style={{ width: `${clampPercent(percent)}%` }} />
                   </span>
-                  {minutesLeft} min left
+                  {formatRuntime(minutesLeft)} left
                 </>
               ) : (
                 playLabel

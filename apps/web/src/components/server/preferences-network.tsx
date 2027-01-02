@@ -152,7 +152,7 @@ export function NetworkPreferences({
 
       <SettingsSection
         title="Playback issues"
-        description="Devices that share diagnostics report here. The latest 100 stay in memory."
+        description="Devices that share diagnostics report here. The latest 200 stay in memory."
       >
         <SettingsCard>
           {playbackIssues.slice(0, 5).map((event, index) => (

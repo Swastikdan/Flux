@@ -67,7 +67,7 @@ export function CollectionPicker({
                 <Modal.Heading className="font-sans text-xl font-bold text-foreground">
                   Add to collection
                 </Modal.Heading>
-                <p className="mt-1 text-xs text-muted">{item.name}</p>
+                <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{item.name}</p>
               </div>
               <Modal.CloseTrigger
                 aria-label="Close"
@@ -85,6 +85,7 @@ export function CollectionPicker({
                 }}
               >
                 <Input
+                  maxLength={120}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="New collection name"
@@ -114,11 +115,15 @@ export function CollectionPicker({
                         <FolderHeart size={14} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12px] font-semibold text-foreground">
+                        <span
+                          title={collection.name}
+                          className="block truncate text-[12px] font-semibold text-foreground"
+                        >
                           {collection.name}
                         </span>
                         <span className="text-[10.5px] text-muted">
-                          {collection.count} {collection.count === 1 ? "title" : "titles"}
+                          {collection.count.toLocaleString()}{" "}
+                          {collection.count === 1 ? "title" : "titles"}
                         </span>
                       </span>
                       {collection.contains ? (

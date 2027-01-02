@@ -164,21 +164,20 @@ export function TitleEpisodes({
                   aria-label={played ? `Play ${displayTitle} again` : `Play ${displayTitle}`}
                   className="relative aspect-video w-[7.5rem] shrink-0 overflow-hidden rounded-md border border-border/50 bg-surface-secondary focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 min-[420px]:w-32 sm:w-36"
                 >
-                  {ep.poster || ep.backdrop ? (
-                    <ArtworkImage
-                      src={ep.poster ?? ep.backdrop}
-                      kind="thumb"
-                      alt=""
-                      sizes="(min-width: 640px) 144px, (min-width: 420px) 128px, 120px"
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)_and_(prefers-reduced-motion:no-preference)]:group-hover:scale-[1.05]"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-muted">
-                      <Play size={16} aria-hidden />
-                    </div>
-                  )}
+                  <ArtworkImage
+                    src={ep.poster ?? ep.backdrop}
+                    kind="thumb"
+                    alt=""
+                    sizes="(min-width: 640px) 144px, (min-width: 420px) 128px, 120px"
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)_and_(prefers-reduced-motion:no-preference)]:group-hover:scale-[1.05]"
+                    fallback={
+                      <div className="flex h-full w-full items-center justify-center text-muted">
+                        <Play size={16} aria-hidden />
+                      </div>
+                    }
+                  />
 
                   <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-black shadow-md">
@@ -198,8 +197,9 @@ export function TitleEpisodes({
 
                 <div className="min-w-0 flex-1 py-0.5">
                   <h3
+                    title={displayTitle}
                     className={cx(
-                      "truncate text-[12.5px] font-semibold text-foreground sm:text-[13.5px]",
+                      "line-clamp-2 [overflow-wrap:anywhere] text-[12.5px] font-semibold text-foreground sm:text-[13.5px]",
                       played && "text-foreground/65",
                     )}
                   >

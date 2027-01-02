@@ -5,7 +5,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles, Star } from "@keyline-icons/react";
 import type { TitleDetail } from "@/client";
 import { ArtworkImage } from "@/components/artwork-image";
-import { LoadingImage } from "@/components/loading-image";
+import { TitleLogo } from "@/components/title-logo";
+import { formatRuntime } from "@/lib/format";
 import type { useItemFlags } from "@/lib/use-item-flags";
 
 type Episode = NonNullable<TitleDetail["episodes"]>[number];
@@ -87,21 +88,15 @@ export function TitleHero({
                 ))}
               </div>
             )}
-            {logo ? (
-              <>
-                <h1 className="sr-only">{item.name}</h1>
-                <LoadingImage
-                  src={logo}
-                  shimmer={false}
-                  alt=""
-                  className="mb-4 max-h-16 max-w-[280px] object-contain object-left drop-shadow-[0_4px_30px_rgba(0,0,0,0.55)] sm:max-h-24 sm:max-w-[380px]"
-                />
-              </>
-            ) : (
-              <h1 className="display-title mb-3 max-w-[18ch] text-[2.5rem] text-white [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.75rem]">
+            <TitleLogo
+              src={logo}
+              name={item.name}
+              className="mb-4 max-h-16 max-w-[min(280px,100%)] object-contain object-left drop-shadow-[0_4px_30px_rgba(0,0,0,0.55)] sm:max-h-24 sm:max-w-[380px]"
+            >
+              <h1 className="display-title mb-3 max-w-[18ch] text-[2.5rem] text-white [overflow-wrap:anywhere] [text-shadow:0_3px_26px_rgba(0,0,0,0.42)] sm:text-5xl lg:text-[3.75rem]">
                 {item.name}
               </h1>
-            )}
+            </TitleLogo>
 
             <div className="flex flex-wrap items-center gap-[0.55rem] text-xs font-medium text-[color-mix(in_oklab,var(--snow)_72%,transparent)]">
               {item.year && <span>{item.year}</span>}
@@ -111,7 +106,7 @@ export function TitleHero({
                     aria-hidden
                     className="h-[3px] w-[3px] rounded-full bg-[color-mix(in_oklab,var(--snow)_36%,transparent)]"
                   />
-                  <span>{displayRuntime} min</span>
+                  <span>{formatRuntime(displayRuntime)}</span>
                 </>
               )}
               {displayCert && (

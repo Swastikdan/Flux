@@ -170,7 +170,7 @@ fun MainScreen(nav: Nav) {
     // The rail widens with labels while it has focus, over a scrim, like Google TV.
     val railDuration = if (Device.lowRam) 0 else Motion.enter
     val width by animateDpAsState(if (railFocused) 216.dp else RailWidth, tween(railDuration, easing = Motion.EaseOut), label = "rail")
-    val scrim by animateFloatAsState(if (railFocused) 1f else 0f, tween(railDuration), label = "scrim")
+    val scrim by animateFloatAsState(if (railFocused) 1f else 0f, tween(railDuration, easing = Motion.EaseOut), label = "scrim")
 
     Box(Modifier.fillMaxSize()) {
         val content: @Composable (Tab) -> Unit = { current ->
@@ -238,7 +238,7 @@ private fun RailItem(icon: Int, label: String, selected: Boolean, expanded: Bool
                 // An update is downloaded and waiting in Settings.
                 if (badge) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(FluxColors.Danger, CircleShape))
             }
-            AnimatedVisibility(expanded, enter = fadeIn(tween(Motion.enter)), exit = fadeOut(tween(Motion.exit))) {
+            val name = @Composable {
                 Text(
                     label,
                     style = MaterialTheme.typography.titleSmall,
@@ -246,6 +246,12 @@ private fun RailItem(icon: Int, label: String, selected: Boolean, expanded: Bool
                     maxLines = 1,
                     modifier = Modifier.padding(start = 14.dp),
                 )
+            }
+            // Low-memory devices snap the rail open, so the labels snap with it.
+            if (Device.lowRam) {
+                if (expanded) name()
+            } else {
+                AnimatedVisibility(expanded, enter = fadeIn(tween(Motion.enter)), exit = fadeOut(tween(Motion.exit))) { name() }
             }
         }
     }

@@ -3,10 +3,11 @@
 /// The header belongs to the page; the shelf itself stays edge-to-edge and can
 /// be paged with two quiet circular buttons that appear only when there is more
 /// to see.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "@keyline-icons/react";
 import { Poster } from "@/components/poster";
 import { cx } from "@/lib/cx";
+import { useScrollEdges } from "@/lib/use-scroll-edges";
 import type { ItemCard } from "@/client";
 
 export function Row({
@@ -27,46 +28,24 @@ export function Row({
   id?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
-
-  useEffect(() => {
-    const element = scroller.current;
-    if (!element) return;
-
-    const updateScrollEdges = () => {
-      const maxScroll = element.scrollWidth - element.clientWidth;
-      setScrollEdges({
-        left: element.scrollLeft > 1,
-        right: maxScroll > 1 && element.scrollLeft < maxScroll - 1,
-      });
-    };
-
-    updateScrollEdges();
-    element.addEventListener("scroll", updateScrollEdges, { passive: true });
-    window.addEventListener("resize", updateScrollEdges);
-
-    const observer = new ResizeObserver(updateScrollEdges);
-    observer.observe(element);
-    for (const child of element.children) observer.observe(child);
-
-    return () => {
-      element.removeEventListener("scroll", updateScrollEdges);
-      window.removeEventListener("resize", updateScrollEdges);
-      observer.disconnect();
-    };
-  }, [items]);
+  const scrollEdges = useScrollEdges(scroller, items);
 
   if (!items.length) return null;
 
-  const page = (dir: -1 | 1) => {
+  const page = (event: MouseEvent, dir: -1 | 1) => {
     if (!scroller.current) return;
     const scrollAmount = scroller.current.clientWidth * 0.85;
-    scroller.current.scrollBy({ left: dir * scrollAmount, behavior: "smooth" });
+    // "auto" follows the row's CSS, which respects reduced motion. A click
+    // without a pointer comes from the keyboard, where paging should keep up.
+    scroller.current.scrollBy({
+      left: dir * scrollAmount,
+      behavior: event.detail === 0 ? "instant" : "auto",
+    });
   };
 
   return (
     <section id={id} className="group/row relative min-w-0 scroll-mt-24 py-2">
-      <div className="mb-3.5 flex items-end justify-between gap-4">
+      <div className="mb-3.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h2 className="font-sans text-lg font-bold tracking-[-0.03em] text-foreground sm:text-[22px]">
             {title}
@@ -100,7 +79,7 @@ export function Row({
           <button
             type="button"
             aria-label="Scroll left"
-            onClick={() => page(-1)}
+            onClick={(event) => page(event, -1)}
             className={cx(
               "absolute -left-2 top-1/2 z-30 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full",
               "border border-border bg-background/85 text-foreground shadow-lg backdrop-blur-md",
@@ -116,7 +95,7 @@ export function Row({
           <button
             type="button"
             aria-label="Scroll right"
-            onClick={() => page(1)}
+            onClick={(event) => page(event, 1)}
             className={cx(
               "absolute -right-2 top-1/2 z-30 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full",
               "border border-border bg-background/85 text-foreground shadow-lg backdrop-blur-md",

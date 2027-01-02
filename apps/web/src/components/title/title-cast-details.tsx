@@ -6,6 +6,7 @@ import type { TitleDetail } from "@/client";
 import { LoadingImage } from "@/components/loading-image";
 import { cx } from "@/lib/cx";
 import { artworkUrl } from "@/lib/artwork-url";
+import { firstInitial, formatBytes, formatRuntime } from "@/lib/format";
 
 const CAST_PREVIEW_COUNT = 12;
 
@@ -46,7 +47,7 @@ export function TitleCastDetails({
                 onClick={() => setCastExpanded((v) => !v)}
                 className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
               >
-                {castExpanded ? "Show less" : `View all (${cast.length})`}
+                {castExpanded ? "Show less" : `View all (${cast.length.toLocaleString()})`}
               </button>
             )}
           </header>
@@ -60,21 +61,25 @@ export function TitleCastDetails({
                   className="group flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-surface-secondary/60"
                 >
                   <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-surface-secondary">
-                    {c.photo ? (
-                      <LoadingImage
-                        src={artworkUrl(c.photo)}
-                        alt=""
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[11px] font-bold text-muted">
-                        {c.name[0]}
-                      </div>
-                    )}
+                    <LoadingImage
+                      src={artworkUrl(c.photo)}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                      fallback={
+                        <div className="flex h-full w-full items-center justify-center text-[11px] font-bold text-muted">
+                          {firstInitial(c.name)}
+                        </div>
+                      }
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11.5px] font-semibold text-foreground">{c.name}</p>
+                    <p
+                      title={c.name}
+                      className="truncate text-[11.5px] font-semibold text-foreground"
+                    >
+                      {c.name}
+                    </p>
                     {c.character && (
                       <p className="truncate text-[10px] text-muted">{c.character}</p>
                     )}
@@ -126,16 +131,14 @@ export function TitleCastDetails({
               />
             )}
             {file.subtitleCount ? (
-              <DetailRow label="Subtitles" value={`${file.subtitleCount} tracks`} />
-            ) : null}
-            {file.size ? (
               <DetailRow
-                label="File size"
-                value={`${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GB`}
+                label="Subtitles"
+                value={`${file.subtitleCount.toLocaleString()} tracks`}
               />
             ) : null}
+            {file.size ? <DetailRow label="File size" value={formatBytes(file.size)} /> : null}
             {file.duration ? (
-              <DetailRow label="Duration" value={`${Math.round(file.duration / 60)} min`} />
+              <DetailRow label="Duration" value={formatRuntime(file.duration / 60)} />
             ) : null}
           </dl>
         </section>
@@ -148,7 +151,9 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
       <dt className="shrink-0 text-muted">{label}</dt>
-      <dd className="text-right font-medium text-foreground">{value}</dd>
+      <dd className="min-w-0 text-right font-medium text-foreground [overflow-wrap:anywhere]">
+        {value}
+      </dd>
     </div>
   );
 }

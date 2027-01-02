@@ -9,7 +9,7 @@ const packages = {
   tv: { name: "TV APK", artifact: "tv" },
   linux: { name: "Backend (linux-x64)", artifact: "flux-server-linux-x64" },
   mac: { name: "Mac (backend, server app)", artifact: "macos" },
-  mac_app: { name: "Mac app / Package", artifact: "mac-app" },
+  mac_app: { name: "Mac app", artifact: "mac-app" },
 };
 type Package = keyof typeof packages;
 type Artifact = { name: string; expired: boolean };
@@ -109,7 +109,7 @@ async function reuse(base: string, head: string, targets: Targets, publish: bool
         checks: "Tests and type checks",
         worker: "Worker checks",
         mac_tests: "macOS tests",
-        mac_app: "Mac app / Package",
+        mac_app: "Mac app",
         android: "Android checks",
         ios: "iOS simulator",
         windows: "Windows check",
