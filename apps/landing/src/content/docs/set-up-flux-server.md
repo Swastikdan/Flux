@@ -18,7 +18,7 @@ xattr -dr com.apple.quarantine "/Applications/Flux Server.app"
 
 4. Open the menu bar icon and choose **Open Server Setup**.
 
-The menu also opens the library, copies the server address, starts and stops the server, and registers **Start at Login**. Data lives in `~/Library/Application Support/Flux` and logs in `~/Library/Logs/Flux`.
+The menu also opens the library, copies the server address, starts and stops the server, and sets **Start at Login**. Data is stored in `~/Library/Application Support/Flux` and logs in `~/Library/Logs/Flux`.
 
 ## Linux
 

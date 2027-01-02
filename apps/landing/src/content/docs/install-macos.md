@@ -3,7 +3,7 @@ title: Install on macOS
 description: Install Flux on an Apple silicon Mac and get past Gatekeeper for the unsigned build.
 group: Start
 order: 2
-lede: Flux for macOS is a native player for your own files. It requires an Apple silicon Mac.
+lede: Flux for macOS is a native player for your own files. It requires an Apple silicon Mac with macOS 26 or later.
 ---
 
 1. Download the macOS disk image from [Downloads](/#downloads).

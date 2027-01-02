@@ -13,10 +13,10 @@ interface Props {
 const { channel, name, detail, versions, releases } = Astro.props;
 const tag = versions.get(channel);
 const extension = platforms.get(channel)?.[2] ?? "";
-const meta = tag ? `${detail} · ${tag.replaceAll("-", "\u2011")}` : detail;
 ---
 
-<a class="card" href={tag ? `/${channel}/${tag}` : releases}>
-  <span class="card-name">{name}<small>{meta}</small></span>
-  <span class="card-action">{tag ? extension : "See releases"}{tag && <DownloadArrow />}</span>
+<a class="download" href={tag ? `/${channel}/${tag}` : releases}>
+  <strong>{name}</strong>
+  <span>{detail}{tag && <small>{tag}</small>}</span>
+  <span class="download-action">{tag ? extension : "See releases"}{tag && <DownloadArrow />}</span>
 </a>
