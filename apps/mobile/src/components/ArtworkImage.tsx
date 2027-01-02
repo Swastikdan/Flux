@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimationCurve, Image, View, type Animator, type ViewRef } from 'nitro-ui-renderer'
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { inkLogo } from '@/logo-ink'
 import { artworkQuery, imageLoader, isArtworkCached, LOGO_SIZE, posterUrl } from '@/remote-image'
+import { blurImage } from '@/spoiler-blur'
 import { ShimmerBlock } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
 
@@ -16,15 +16,28 @@ export function ArtworkImage({ obscured, ...props }: ArtworkProps & { obscured?:
   return obscured ? <ObscuredStill url={props.url} /> : <RemoteArtwork {...props} />
 }
 
-// Downsample then let the native image view interpolate. Never mount the clear image,
-// even while the filtered version is loading or a list cell is being recycled.
+/** A few kilobytes each, so cards keep their blur while lists recycle them. */
+const blurred = new Map<string, NativeImage>()
+const MAX_BLURRED = 128
+
+async function loadBlurred(url: string) {
+  const image = await blurImage(await imageLoader(url).loadImage())
+  blurred.set(url, image)
+  if (blurred.size > MAX_BLURRED) blurred.delete(blurred.keys().next().value!)
+  return image
+}
+
+// Never mount the clear image, even while the blurred one is loading or a list cell is being recycled.
 function ObscuredStill({ url }: { url: string }) {
   const [result, setResult] = useState<{ url: string; image: NativeImage }>()
+  const fade = useRef<ViewRef>(null)
+  const loaded = result?.url === url ? result.image : undefined
+  const image = loaded ?? blurred.get(url)
+
   useEffect(() => {
+    if (blurred.get(url)) return
     let live = true
-    void imageLoader(url)
-      .loadImage()
-      .then((image) => image.resizeAsync(6, 4))
+    void loadBlurred(url)
       .then((image) => {
         if (live) setResult({ url, image })
       })
@@ -33,8 +46,22 @@ function ObscuredStill({ url }: { url: string }) {
       live = false
     }
   }, [url])
-  return result?.url === url ? (
-    <Image image={result.image} resizeMode="cover" layout={fill} />
+
+  useLayoutEffect(() => {
+    const node = fade.current
+    if (!node || !loaded) return
+    node.opacity = 0
+    const animator = node.animate(0.18, AnimationCurve.EaseOut, () => {
+      node.opacity = 1
+    })
+    animator.startAnimation()
+    return () => animator.stopAnimation(true)
+  }, [loaded])
+
+  return image ? (
+    <View key={url} ref={fade} layout={fill}>
+      <Image image={image} resizeMode="cover" layout={fill} />
+    </View>
   ) : null
 }
 
@@ -116,25 +143,24 @@ function RemoteArtwork({
 
 // Use for individual images that must signal when decoding has finished.
 // Grid images stay on the native view-sized loader.
-export function useDecodedArtwork(url?: string, inkHeight?: number) {
-  const [result, setResult] = useState<{ url: string; inkHeight?: number; image?: NativeImage }>()
+export function useDecodedArtwork(url?: string) {
+  const [result, setResult] = useState<{ url: string; image?: NativeImage }>()
   useEffect(() => {
     if (!url) return
     let live = true
     void imageLoader(url)
       .loadImage()
-      .then((image) => (inkHeight ? inkLogo(image, inkHeight).catch(() => image) : image))
       .then((image) => {
-        if (live) setResult({ url, inkHeight, image })
+        if (live) setResult({ url, image })
       })
       .catch(() => {
-        if (live) setResult({ url, inkHeight })
+        if (live) setResult({ url })
       })
     return () => {
       live = false
     }
-  }, [url, inkHeight])
-  const current = result?.url === url && result?.inkHeight === inkHeight ? result : undefined
+  }, [url])
+  const current = result?.url === url ? result : undefined
   return { image: current?.image, failed: Boolean(current && !current.image) }
 }
 
@@ -147,7 +173,6 @@ export function TitleLogo({
   lineHeight,
   detailsPending = false,
   align = 'center',
-  onLight = false,
 }: {
   path?: string
   name: string
@@ -158,11 +183,9 @@ export function TitleLogo({
   /** Wait for title detail check before falling back to text so title logos never pop in over text. */
   detailsPending?: boolean
   align?: 'center' | 'start'
-  /** Darkens white lettering when the logo sits on a light page instead of dark artwork. */
-  onLight?: boolean
 }) {
   const url = path ? posterUrl(path, LOGO_SIZE) : undefined
-  const { image, failed } = useDecodedArtwork(url, onLight ? height * 2 : undefined)
+  const { image, failed } = useDecodedArtwork(url)
   const fade = useRef<ViewRef>(null)
   const animatorRef = useRef<Animator | null>(null)
   const startAligned = align === 'start'

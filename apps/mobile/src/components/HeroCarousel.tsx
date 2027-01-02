@@ -44,7 +44,7 @@ import {
 } from '@/remote-image'
 import { useApp } from '@/state'
 import { usePreferredArtwork } from '@/artwork-preferences'
-import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, palettes, rgba, useColors } from '@/theme'
+import { artworkFadeToCanvas, alphaColor, gradient, minutesLabel, rgba, useColors } from '@/theme'
 import { ArtworkImage, TitleLogo } from '@/components/ArtworkImage'
 import { FactBar } from '@/components/FactBar'
 import { Icon } from '@/components/Icon'
@@ -428,7 +428,6 @@ export function HeroCarousel({
   const entry = progressFor?.(current)
   const ratio = entry && entry.duration > 0 ? Math.min(1, entry.position / entry.duration) : 0
   const resuming = Boolean(entry) && ratio > 0 && ratio < 0.95
-  const minutesLeft = entry ? Math.max(1, Math.ceil((entry.duration - entry.position) / 60)) : 0
   const targetSeason = current.kind === 'series' ? (current.seasons?.[0]?.number ?? 1) : undefined
   const targetEpisode =
     current.kind === 'series' && targetSeason != null
@@ -440,7 +439,7 @@ export function HeroCarousel({
     desktop && preview.allowed && Boolean(current.tmdbId) && isReleased(current)
   const trailer = online && (desktop || !canPlay) ? current.trailer : undefined
   const actionLabel =
-    ratio >= 0.95 ? 'Watch again' : resuming ? `${minutesLeft} min left` : 'Start watching'
+    ratio >= 0.95 ? 'Watch again' : resuming ? 'Resume' : 'Start watching'
   const detailsPending =
     current.source === 'online' &&
     !current.onlineDetailsLoaded &&
@@ -483,8 +482,7 @@ export function HeroCarousel({
             style={{
               background: gradient(
                 [rgba(colors.backdrop, 0), rgba(colors.backdrop, 1)],
-                // A light canvas must not wash out the white copy and buttons.
-                { x: 0, y: colors === palettes.light ? 0.9 : 0.56 },
+                { x: 0, y: 0.56 },
                 { x: 0, y: 1 },
               ),
             }}
@@ -552,8 +550,6 @@ export function HeroCarousel({
                   icon={playIcon}
                   label={resuming ? 'Resume' : 'Play'}
                   size="large"
-                  background="#FFFFFF"
-                  color="#101012"
                   onPress={() => onPlay(current)}
                 />
               ) : null}
@@ -563,8 +559,8 @@ export function HeroCarousel({
                   icon={filmIcon}
                   label="Trailer"
                   size="large"
-                  background={canPlay || canStream ? HERO_TONAL : '#FFFFFF'}
-                  color={canPlay || canStream ? '#FFFFFF' : '#101012'}
+                  background={canPlay || canStream ? HERO_TONAL : undefined}
+                  color={canPlay || canStream ? '#FFFFFF' : undefined}
                   onPress={() => void openTrailer(trailer).catch(() => onOpen(current))}
                 />
               ) : null}
@@ -752,7 +748,6 @@ export function HeroCarousel({
                 joined
                 icon={playIcon}
                 label={actionLabel}
-                progress={resuming ? ratio : undefined}
                 onPress={() => onPlay(current)}
               />
             )}
@@ -870,7 +865,7 @@ export function HeroCarousel({
   )
 }
 
-/** Translucent, so the artwork shows through in both themes. */
+/** Translucent, so the artwork shows through. */
 const HERO_TONAL = 'rgba(255,255,255,0.18)'
 
 function DesktopHeroCircleButton({

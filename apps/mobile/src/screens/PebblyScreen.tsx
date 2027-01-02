@@ -5,7 +5,7 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useContext, useEffect, useRef, useState } from 'react'
 import cloudIcon from '@/assets/icons/cloud.svg'
 import linkIcon from '@/assets/icons/link.svg'
-import { ActionBar, SecondaryButton, PrimaryButton } from '@/components/Buttons'
+import { SecondaryButton, PrimaryButton } from '@/components/Buttons'
 import { Icon } from '@/components/Icon'
 import { Notice } from '@/components/Notice'
 import { PageHeader } from '@/components/Screen'
@@ -18,6 +18,7 @@ import {
 } from '@/components/Settings'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { Text } from '@/components/Text'
+import { metrics } from '@/layout-metrics'
 import type { RootStackParamList } from '@/navigation'
 import { pebblyBaseUrl } from '@/pebbly'
 import { useApp } from '@/state'
@@ -191,6 +192,50 @@ export function PebblyScreen({
     />
   )
 
+  const badge = (
+    <View
+      layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
+      style={{ background: colors.elevated, cornerRadius: 999 }}
+    >
+      <Icon source={cloudIcon} size={24} color={colors.ink} />
+    </View>
+  )
+  const intro = (
+    <>
+      <Text weight="bold" fontSize={split ? 16 : 18} color={colors.ink}>
+        Link your Pebbly account
+      </Text>
+      <Text fontSize={13} lineHeight={19} color={colors.muted}>
+        Approve in Pebbly on this device or enter this code at{' '}
+        {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
+      </Text>
+    </>
+  )
+  const code = (
+    <>
+      {requestingCode && !activeChallenge ? (
+        <SkeletonBlock width={170} height={30} radius={8} />
+      ) : (
+        <Text weight="black" fontSize={26} color={colors.ink}>
+          {activeChallenge?.userCode ?? '---- ----'}
+        </Text>
+      )}
+      <Text weight="medium" fontSize={split ? 13 : 11.5} color={colors.muted}>
+        {pebblyPhase === 'connecting'
+          ? 'Finishing connection…'
+          : activeChallenge
+            ? `Waiting for approval · Expires in ${expiryText}`
+            : requestingCode
+              ? 'Requesting linking code…'
+              : !online
+                ? 'Offline'
+                : pebblyError
+                  ? pebblyError
+                  : 'Select Get new code to link'}
+      </Text>
+    </>
+  )
+
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       {!embedded ? (
@@ -207,12 +252,7 @@ export function PebblyScreen({
               layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }}
               style={{ background: colors.surface, cornerRadius: 20 }}
             >
-              <View
-                layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
-                style={{ background: colors.elevated, cornerRadius: 999 }}
-              >
-                <Icon source={cloudIcon} size={24} color={colors.ink} />
-              </View>
+              {badge}
               <View layout={{ flex: 1, gap: 5 }}>
                 <Text weight="bold" fontSize={16} color={colors.ink}>
                   {statusHeadline}
@@ -253,97 +293,54 @@ export function PebblyScreen({
           </>
         ) : (
           <>
-            <View
-              layout={{
-                gap: split ? 24 : 16,
-                padding: 20,
-                flexDirection: split ? 'row' : 'column',
-              }}
-              style={{ background: colors.surface, cornerRadius: 20 }}
-            >
-              <View layout={{ flex: split ? 1 : undefined, gap: 16 }}>
+            {split ? (
+              <SettingsGroup>
                 <View
-                  layout={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
-                  style={{ background: colors.elevated, cornerRadius: 999 }}
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18 }}
+                  style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
                 >
-                  <Icon source={cloudIcon} size={24} color={colors.ink} />
+                  {badge}
+                  <View layout={{ flex: 1, gap: 5 }}>{intro}</View>
                 </View>
-                <View layout={{ gap: 6 }}>
-                  <Text weight="bold" fontSize={18} color={colors.ink}>
-                    Link your Pebbly account
-                  </Text>
-                  <Text fontSize={13} lineHeight={19} color={colors.muted}>
-                    Approve in Pebbly on this device or enter this code at{' '}
-                    {host(pebblyBaseUrl(pebbly.url))}/connect-flux.
-                  </Text>
-                </View>
-                {split && !desktop ? (
-                  <View layout={{ flexDirection: 'row', gap: 10 }}>
+                <View
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: 20, padding: 18 }}
+                  style={{ background: colors.surface, cornerRadius: metrics.rowRadius }}
+                >
+                  <View layout={{ flex: 1, gap: 4 }}>{code}</View>
+                  <View layout={{ flexDirection: desktop ? 'row-reverse' : 'row', gap: desktop ? 8 : 10 }}>
                     {linkButton}
                     {newCode}
                   </View>
-                ) : null}
-              </View>
-
-              <View layout={{ flex: split ? 1 : undefined, gap: 16 }}>
+                </View>
+              </SettingsGroup>
+            ) : (
+              <View
+                layout={{ gap: 16, padding: 20 }}
+                style={{ background: colors.surface, cornerRadius: 20 }}
+              >
+                {badge}
+                <View layout={{ gap: 6 }}>{intro}</View>
                 <View
-                  layout={{
-                    flex: split && !desktop ? 1 : undefined,
-                    justifyContent: 'center',
-                    paddingVertical: 16,
-                    paddingHorizontal: 14,
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
+                  layout={{ paddingVertical: 16, paddingHorizontal: 14, alignItems: 'center', gap: 6 }}
                   style={{ background: colors.elevated, cornerRadius: 14 }}
                 >
-                  {requestingCode && !activeChallenge ? (
-                    <SkeletonBlock width={170} height={30} radius={8} />
-                  ) : (
-                    <Text weight="black" fontSize={26} color={colors.ink}>
-                      {activeChallenge?.userCode ?? '---- ----'}
-                    </Text>
-                  )}
-                  <Text weight="medium" fontSize={11.5} color={colors.muted}>
-                    {pebblyPhase === 'connecting'
-                      ? 'Finishing connection…'
-                      : activeChallenge
-                        ? `Waiting for approval · Expires in ${expiryText}`
-                        : requestingCode
-                          ? 'Requesting linking code…'
-                          : !online
-                            ? 'Offline'
-                            : pebblyError
-                              ? pebblyError
-                              : 'Select Get new code to link'}
+                  {code}
+                </View>
+                {linkButton}
+                <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                  <Icon source={linkIcon} size={14} color={colors.muted} />
+                  <Text
+                    weight="regular"
+                    fontSize={12}
+                    lineHeight={18}
+                    color={colors.muted}
+                    layout={{ flex: 1 }}
+                  >
+                    Flux connects automatically as soon as you tap Approve.
                   </Text>
                 </View>
-                {desktop ? (
-                  <ActionBar>
-                    {linkButton}
-                    {newCode}
-                  </ActionBar>
-                ) : null}
               </View>
-
-              {split ? null : (
-                <>
-                  {linkButton}
-                  <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                    <Icon source={linkIcon} size={14} color={colors.muted} />
-                    <Text
-                      weight="regular"
-                      fontSize={12}
-                      lineHeight={18}
-                      color={colors.muted}
-                      layout={{ flex: 1 }}
-                    >
-                      Flux connects automatically as soon as you tap Approve.
-                    </Text>
-                  </View>
-                </>
-              )}
-            </View>
+            )}
 
             {message || pebblyError ? (
               <Notice message={message || pebblyError} tone="danger" />

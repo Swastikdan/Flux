@@ -26,10 +26,10 @@ import paletteIcon from '@/assets/icons/palette.svg'
 import slidersIcon from '@/assets/icons/sliders.svg'
 import speedIcon from '@/assets/icons/speed.svg'
 import { SettingsSidebar, SettingsSplit } from '@/components/Settings'
-import { ModePicker } from '@/components/ModePicker'
 import { HapticsSettings } from '@/components/HapticsSettings'
 import { AppUpdateSection } from '@/components/AppUpdateSection'
 import { familyLevelLabels } from '@/family'
+import { themes } from '@/theme'
 import { triggerHaptic } from '@/haptics'
 import { labNames, updateLabs, useLabs } from '@/labs'
 import type { SettingsPage } from '@/navigation'
@@ -148,6 +148,15 @@ function SettingsList({
   const searchEntries = useMemo<SearchEntry[]>(
     () => [
       {
+        id: 'appearance',
+        title: 'Appearance',
+        section: 'App preferences',
+        value: themes[preferences.theme].label,
+        keywords: 'theme accent colour color dark',
+        icon: paletteIcon,
+        onPress: () => push(split ? 'general' : 'appearance'),
+      },
+      {
         id: 'homeLayout',
         title: 'Customize Home',
         section: 'App preferences',
@@ -187,7 +196,7 @@ function SettingsList({
               section: 'Playback & sources',
               keywords: desktop
                 ? 'experimental find movies shows local videos library backup restore'
-                : 'experimental smart downloads wifi next episode light mode theme appearance',
+                : 'experimental find movies shows local videos library backup restore smart downloads wifi next episode share tv',
               icon: slidersIcon,
               onPress: () => push('labs'),
             },
@@ -334,6 +343,7 @@ function SettingsList({
       preferences.familyLevel,
       preferences.hapticsEnabled,
       preferences.source,
+      preferences.theme,
       reviewCount,
       scanning,
       serverValue,
@@ -396,10 +406,6 @@ function SettingsList({
   ]
 
   const trimmed = query.trim().toLowerCase()
-  const matchesMode =
-    (desktop || labFlags.lightMode === true) &&
-    trimmed.length > 0 &&
-    'appearance theme mode light mode dark mode system'.includes(trimmed)
   const onDockScroll = useDockScroll('settings', trimmed)
   const filteredEntries = useMemo(() => {
     if (!trimmed) return []
@@ -441,10 +447,6 @@ function SettingsList({
             />
           </View>
 
-          {matchesMode && !split ? <ModePicker /> : null}
-          {matchesMode && split ? (
-            <SettingsRow title="Appearance" icon={paletteIcon} onPress={() => push('general')} />
-          ) : null}
           {trimmed ? (
             filteredEntries.length ? (
               <SettingsGroup>
@@ -461,7 +463,7 @@ function SettingsList({
                   />
                 ))}
               </SettingsGroup>
-            ) : matchesMode ? null : (
+            ) : (
               <EmptyState
                 icon={searchIcon}
                 title="No matching settings"
@@ -489,10 +491,16 @@ function SettingsList({
           ) : (
             <>
               <AppUpdateSection />
-              {labFlags.lightMode ? <ModePicker /> : null}
 
               <SettingsSectionLabel>App preferences</SettingsSectionLabel>
               <SettingsGroup>
+                <SettingsRow
+                  title="Appearance"
+                  icon={paletteIcon}
+                  value={themes[preferences.theme].label}
+                  navigation
+                  onPress={() => push('appearance')}
+                />
                 <SettingsRow
                   title="Haptic feedback"
                   icon={slidersIcon}

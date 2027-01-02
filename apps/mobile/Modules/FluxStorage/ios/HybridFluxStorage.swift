@@ -8,6 +8,52 @@ internal import AppKit
 internal import UIKit
 #endif
 
+#if os(macOS)
+/// Turns each horizontal scroll gesture into one step, however far it travels or coasts.
+private final class SwipeMonitor {
+  nonisolated(unsafe) private static var current: SwipeMonitor?
+
+  private let send: (String) -> Bool
+  private var monitor: Any?
+  private var travel = CGPoint.zero
+  private var stepped = false
+  private var lastWheelStep: TimeInterval = 0
+
+  static func listen(_ send: ((String) -> Bool)?) {
+    current.flatMap(\.monitor).map(NSEvent.removeMonitor)
+    current = send.map(SwipeMonitor.init)
+  }
+
+  private init(_ send: @escaping (String) -> Bool) {
+    self.send = send
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      self?.handle(event) == true ? nil : event
+    }
+  }
+
+  private func handle(_ event: NSEvent) -> Bool {
+    guard event.momentumPhase.isEmpty else { return stepped }
+    if event.phase.isEmpty {
+      // A tilting wheel has no gesture, so time separates its steps.
+      guard abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
+      guard event.timestamp - lastWheelStep > 0.25 else { return true }
+      lastWheelStep = event.timestamp
+      return step(event.scrollingDeltaX)
+    }
+    if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+      travel = .zero
+      stepped = false
+    }
+    travel.x += event.scrollingDeltaX
+    travel.y += event.scrollingDeltaY
+    if !stepped, abs(travel.x) > 40, abs(travel.x) > abs(travel.y) * 1.5 { stepped = step(travel.x) }
+    return stepped
+  }
+
+  private func step(_ deltaX: CGFloat) -> Bool { send(deltaX > 0 ? "left" : "right") }
+}
+#endif
+
 final class HybridFluxStorage: HybridFluxStorageSpec {
   // Mac update checks and installation use the existing desktop installer.
   static func checkUiUpdate() {}
@@ -18,7 +64,12 @@ final class HybridFluxStorage: HybridFluxStorageSpec {
     #endif
   }
   static func isTelevision() -> Bool { false }
-  static func setRemoteListener(listener: (any Callback<String, Bool>)?) {}
+  /// On a Mac, reports two-finger swipes as the `left` and `right` keys.
+  static func setRemoteListener(listener: (any Callback<String, Bool>)?) {
+    #if os(macOS)
+    SwipeMonitor.listen(listener.map { listener in { key in (try? listener.callSync(key)) ?? false } })
+    #endif
+  }
   static func setUiUpdateListener(listener: (any Callback<String, Void>)?) {}
 
   static func openPreview(html: String, options: String, listener: any Callback<String, Void>) {

@@ -22,7 +22,7 @@ import {
   type MutableRefObject,
 } from 'react'
 import { triggerHaptic } from '@/haptics'
-import { timeLabel } from '@/theme'
+import { timeLabel, useColors } from '@/theme'
 import { Pressable } from '@/components/Pressable'
 import { MotionAllowed } from '@/components/Shimmer'
 import { Text } from '@/components/Text'
@@ -59,6 +59,7 @@ export const PlayerTimeline = forwardRef<
   { positionRef, duration, initialPosition, bottom, leftInset, rightInset, onSeek, onScrubState, onHover, onTouch },
   ref,
 ) {
+  const colors = useColors()
   const controller = useContext(ViewControllerContext)
   const motionAllowed = useContext(MotionAllowed)
   const motionAllowedRef = useRef(motionAllowed)
@@ -377,13 +378,13 @@ export const PlayerTimeline = forwardRef<
           <View
             ref={fillRef}
             layout={{ height: 4, width: '100%' }}
-            style={{ background: '#FFFFFF', cornerRadius: 999, opacity: 0 }}
+            style={{ background: colors.brand, cornerRadius: 999, opacity: 0 }}
           />
         </View>
         <View
           ref={thumbRef}
           layout={{ position: 'absolute', top: 15, left: 0, width: 18, height: 18, marginLeft: -9 }}
-          style={{ background: '#FFFFFF', cornerRadius: 999, opacity: 0 }}
+          style={{ background: colors.brand, cornerRadius: 999, opacity: 0 }}
         />
         {taps.map((tap, index) => (
           <View

@@ -6,19 +6,18 @@ import black from '@/assets/fonts/SchibstedGrotesk_700Bold.ttf'
 
 export const fonts = { regular, medium, bold, black }
 
-function makeShadows(lightMode: boolean) {
-  const shadow = (offsetY: number, blurRadius: number, spreadDistance: number, opacity: number) =>
-    [{ offsetX: 0, offsetY, blurRadius, spreadDistance, color: alphaColor('#000000', opacity) }] as const
-  return {
-    dockShadow: shadow(10, 28, -4, lightMode ? 0.18 : 0.56),
-    menuShadow: shadow(8, 24, -2, lightMode ? 0.16 : 0.52),
-    sheetShadow: shadow(-8, 28, 0, lightMode ? 0.14 : 0.58),
-    pillShadow: shadow(4, 14, -2, lightMode ? 0.12 : 0.36),
-  } as const
-}
+const shadow = (offsetY: number, blurRadius: number, spreadDistance: number, opacity: number) =>
+  [{ offsetX: 0, offsetY, blurRadius, spreadDistance, color: `rgba(0, 0, 0, ${opacity})` }] as const
+
+const shadows = {
+  dockShadow: shadow(10, 28, -4, 0.56),
+  menuShadow: shadow(8, 24, -2, 0.52),
+  sheetShadow: shadow(-8, 28, 0, 0.58),
+  pillShadow: shadow(4, 14, -2, 0.36),
+} as const
 
 export type AppColors = {
-  shadows: ReturnType<typeof makeShadows>
+  shadows: typeof shadows
   scrim: string
   canvas: string
   surface: string
@@ -41,7 +40,7 @@ export type AppColors = {
 
 // Neutral dark grey tonal ladder matching the reference screenshots and Android colors.xml.
 const dark: AppColors = {
-  shadows: makeShadows(false),
+  shadows,
   scrim: 'rgba(0,0,0,0.66)',
   canvas: '#060606',
   surface: '#18181A',
@@ -62,30 +61,26 @@ const dark: AppColors = {
   backdrop: '#000000',
 }
 
-const light: AppColors = {
-  shadows: makeShadows(true),
-  scrim: 'rgba(0,0,0,0.36)',
-  canvas: '#F5F5F6',
-  surface: '#FFFFFF',
-  elevated: '#E9E9EB',
-  hover: '#DEDEE0',
-  surfaceLow: '#EBEBEC',
-  tonal: '#DFDFE2',
-  onTonal: '#222225',
-  ink: '#18181A',
-  muted: '#59595E',
-  quiet: '#626267',
-  line: '#BCBCC1',
-  brand: '#3A3A3D',
-  onBrand: '#FFFFFF',
-  danger: '#B5222C',
-  success: '#08743A',
-  amber: '#895500',
-  backdrop: '#F5F5F6',
+/** Every theme shares the dark greys above and brings its own accent. Dark text must read on each accent. */
+export const themes = {
+  flux: { label: 'Flux', accent: dark.brand },
+  sky: { label: 'Sky', accent: '#10CAFD' },
+  mint: { label: 'Mint', accent: '#80DBA2' },
+  lavender: { label: 'Lavender', accent: '#C79EF7' },
+  rose: { label: 'Rose', accent: '#F77F9E' },
+  ember: { label: 'Ember', accent: '#F97C3D' },
+  gold: { label: 'Gold', accent: '#F4BE4F' },
+} as const
+export type ThemeId = keyof typeof themes
+
+export function isThemeId(value: unknown): value is ThemeId {
+  return Object.keys(themes).includes(value as string)
 }
 
-export type ThemeMode = 'light' | 'dark' | 'system'
-export const palettes = { light, dark }
+export function themeColors(theme: ThemeId): AppColors {
+  return { ...dark, brand: themes[theme].accent }
+}
+
 export const ColorContext = createContext(dark)
 
 export function useColors(): AppColors {

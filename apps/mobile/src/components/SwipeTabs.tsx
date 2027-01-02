@@ -317,6 +317,8 @@ export function TabSwipeArea<T extends string>({
 // Shorter but no narrower on desktop, so the strip doesn't read as one more button.
 const pillHeight = desktop ? 30 : 40
 const inset = desktop ? 3 : 4
+/** Height of the whole strip, for the controls that share its row. */
+export const tabStripHeight = pillHeight + 2 * inset
 
 type SwipeTabBarProps<T extends string> = {
   options: readonly SwipeTabOption<T>[]
@@ -423,7 +425,7 @@ export function SwipeTabBar<T extends string>({ options, value, onChange }: Swip
         width: desktop ? undefined : '100%',
         maxWidth: desktop ? '100%' : 400,
         alignSelf: desktop ? 'flex-start' : 'center',
-        height: pillHeight + 2 * inset,
+        height: tabStripHeight,
         flexDirection: 'row',
         paddingHorizontal: inset,
       }}

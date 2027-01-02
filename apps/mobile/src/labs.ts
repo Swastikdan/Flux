@@ -8,7 +8,6 @@ export const labNames = {
   spoilers: 'Spoiler protection',
   handoff: 'Sync playback across devices',
   downloads: 'Smart downloads',
-  lightMode: 'Light mode',
 }
 export type Lab = keyof typeof labNames
 

@@ -10,6 +10,7 @@ export type ResumeRoute =
 
 const VALID_TABS = new Set<string>(['home', 'libraries', 'search', 'settings'])
 const VALID_SETTINGS_PAGES = new Set<string>([
+  'appearance',
   'labs',
   'homeLayout',
   'playback',

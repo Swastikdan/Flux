@@ -10,7 +10,13 @@ Authoritative guide for **Flux Android / NitroUI** (`apps/mobile`). Future agent
 
 ## 1. Color Palette
 
-Flux Mobile defaults to Dark. Enable Light mode in Android Labs to show Settings → Mode with Light and System. The player retains dark controls over video. The table below describes the dark palette. Always read colors from `useColors()` (exported from `@/ui` / `@/theme`) instead of hardcoding hex values. Never reintroduce blue/purple-tinted greys.
+Flux is always dark on phones, Android TV and Mac, whatever the system setting. People choose a theme in Settings → Appearance (General on desktop).
+
+- Themes live in `themes` in [theme.ts](../apps/mobile/src/theme.ts). Every theme is dark and keeps the neutral greys below. Only `brand`, the accent, changes.
+- Use `brand` with `onBrand` for main actions, progress and controls that are on. An accent must have at least 4.5:1 contrast against both `tonal` and `onBrand`.
+- Keep text and icons on artwork white.
+
+The table shows the default Flux theme. Always read colors from `useColors()` (exported from `@/ui` / `@/theme`) instead of hardcoding hex values. Never reintroduce blue/purple-tinted greys.
 
 | Token | Hex | Android Resource | Role |
 | --- | --- | --- | --- |
@@ -134,7 +140,7 @@ Use `SearchField` for title, catalog, watchlist and settings queries. Its input 
 Desktop uses the same groups, pills, radii and colours as the phone. These parts differ:
 
 - **Cards**: take sizes from `desktopCards(width, 'poster' | 'wide')`. Posters fit eight to a row between 112 and 200; wide cards fit just over four. The gap is `desktopGap` (20).
-- **Wide cards**: text, episode badge, time left and progress ring sit on the artwork.
+- **Wide cards**: text, episode badge and progress ring sit on the artwork.
 - **Hover**: `Pressable` shades any control that has a fill or rounded shape. Use `hoverFill` to change or disable the shade, and `tooltip` to name icon-only controls. Do not add hover state to individual controls.
 - **Section actions**: pass a compact tonal `Button` as the `action` of `SettingsSection`, so it sits on the right of the heading.
 - **Form and dialog actions**: wrap them in `ActionBar`, main action first. Desktop puts them on the right with the main action last; phones stack them full width.

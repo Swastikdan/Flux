@@ -1,5 +1,6 @@
 export type SettingsPage =
   | 'general'
+  | 'appearance'
   | 'labs'
   | 'homeLayout'
   | 'playback'

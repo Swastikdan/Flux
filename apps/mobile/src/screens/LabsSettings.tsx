@@ -1,5 +1,4 @@
-import { desktop } from '@/desktop'
-import { Platform } from 'nitro-ui-core'
+import { desktop, tv } from '@/desktop'
 import {
   GestureRecognizerState,
   PanGestureRecognizer,
@@ -36,47 +35,35 @@ const ROW_STRIDE = ROW_HEIGHT + metrics.groupGap
 
 export function LabsSettings() {
   const { enabled } = useLabs()
-  if (desktop)
-    return (
-      <SettingsScroll>
-          <SettingsSection title="Videos on this Mac">
-            <SettingsGroup>
-              <DeviceLabs part="videos" />
-            </SettingsGroup>
-          </SettingsSection>
-          <SettingsSection title="Library backup">
-            <SettingsGroup>
-              <DeviceLabs part="backup" />
-            </SettingsGroup>
-          </SettingsSection>
-      </SettingsScroll>
-    )
   return (
     <SettingsScroll>
-      {Platform.OS === 'android' ? (
+      <SettingsSection title="Videos on this device">
         <SettingsGroup>
-          <DeviceLabs />
-          {typeof nativeLibrary().tvShare === 'function' ? <TvSharing /> : null}
-          <SettingsRow title={labNames.lightMode}>
-            <Toggle
-              value={enabled.lightMode === true}
-              onValueChange={(value) => updateLabs({ enabled: { ...enabled, lightMode: value } })}
-            />
-          </SettingsRow>
-          <SettingsRow
-            title={labNames.downloads}
-            subtitle="Save the next episode over Wi-Fi and remove watched automatic downloads."
-            last
-          >
-            <Toggle
-              value={enabled.downloads === true}
-              onValueChange={(value) =>
-                updateLabs({ enabled: { ...enabled, downloads: value } })
-              }
-            />
-          </SettingsRow>
+          <DeviceLabs part="videos" />
         </SettingsGroup>
-      ) : null}
+      </SettingsSection>
+      <SettingsSection title="Library backup">
+        <SettingsGroup>
+          <DeviceLabs part="backup" />
+        </SettingsGroup>
+      </SettingsSection>
+      {desktop ? null : (
+        <SettingsSection title="Downloads and sharing">
+          <SettingsGroup>
+            {typeof nativeLibrary().tvShare === 'function' ? <TvSharing /> : null}
+            <SettingsRow
+              title={labNames.downloads}
+              subtitle="Save the next episode over Wi-Fi and remove watched automatic downloads."
+              last
+            >
+              <Toggle
+                value={enabled.downloads === true}
+                onValueChange={(value) => setLab('downloads', value)}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+        </SettingsSection>
+      )}
     </SettingsScroll>
   )
 }
@@ -140,7 +127,7 @@ function TvSharing() {
   )
 }
 
-function DeviceLabs({ part }: { part?: 'videos' | 'backup' }) {
+function DeviceLabs({ part }: { part: 'videos' | 'backup' }) {
   const { enabled } = useLabs()
   const { device, libraryRoots, matches, addLibraryFolder, importBackup, preferences } = useApp()
   const [message, setMessage] = useState('')
@@ -160,7 +147,7 @@ function DeviceLabs({ part }: { part?: 'videos' | 'backup' }) {
   function access(key?: 'discovery' | 'clips') {
     void run(async () => {
       const grant = await nativeLibrary().requestVideoAccess()
-      if (grant === 'denied') return desktop
+      if (grant === 'denied') return desktop && !tv
           ? 'Allow Flux to read Movies or Downloads in System Settings to continue.'
           : 'Allow video access in Android settings to continue.'
       if (key) setLab(key, true)

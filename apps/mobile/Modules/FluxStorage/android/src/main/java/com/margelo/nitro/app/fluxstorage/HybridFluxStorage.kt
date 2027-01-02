@@ -1,7 +1,6 @@
 package com.margelo.nitro.app.fluxstorage
 
 import android.app.Application
-import android.app.UiModeManager
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Build
@@ -27,8 +26,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     private val secureKeys = setOf(SYNC_SESSION_KEY, "flux.download-account.v1")
     private const val PIN_KEY = "flux.family-pin.v1"
     private const val LOCKED_PIN = "!keystore-unavailable!"
-    private const val LABS_KEY = "flux.labs.v1"
-    private const val APPEARANCE_KEY = "flux.preferences.v1"
+    private const val PREFERENCES_KEY = "flux.preferences.v1"
     private const val PENDING_PEBBLY_LINK_KEY = "flux.pebbly.link.v1"
     private const val PENDING_VIDEO_LINK_KEY = "flux.video.link.v1"
 
@@ -323,17 +321,6 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       }
     }
 
-    // Resolve the same effective mode as AppProvider before the JS bundle starts.
-    fun savedTheme(): String = runCatching {
-      val labs = JSONObject(preferences.getString(LABS_KEY, "{}").orEmpty())
-      if (labs.optJSONObject("enabled")?.opt("lightMode") != true) return@runCatching "dark"
-      when (JSONObject(preferences.getString(APPEARANCE_KEY, "{}").orEmpty()).optString("theme")) {
-        "light" -> "light"
-        "system" -> "system"
-        else -> "dark"
-      }
-    }.getOrDefault("dark")
-
     /** Hand-off from Pebbly's /connect-flux page; JS consumes and clears it. */
     fun savePendingPebblyLink(link: String) {
       write(PENDING_PEBBLY_LINK_KEY, link)
@@ -344,21 +331,6 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     fun savePendingVideoLink(link: String) {
       write(PENDING_VIDEO_LINK_KEY, link)
       if (activityVisible) activityListener?.callOnUI(true)
-    }
-
-    @Volatile
-    private var syncedTheme: String? = null
-
-    fun syncSystemTheme(theme: String) {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-      if (syncedTheme == theme) return
-      syncedTheme = theme
-      val mode = when (theme) {
-        "dark" -> UiModeManager.MODE_NIGHT_YES
-        "light" -> UiModeManager.MODE_NIGHT_NO
-        else -> UiModeManager.MODE_NIGHT_AUTO
-      }
-      appContext.getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
 
     /** Application context without an Activity dependency. */
@@ -411,7 +383,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
     override fun read(key: String): String {
       val value = preferences.getString(key, "") ?: ""
       if (key in secureKeys) return decrypt(value, key).orEmpty()
-      if (key != APPEARANCE_KEY || value.isEmpty()) return value
+      if (key != PREFERENCES_KEY || value.isEmpty()) return value
       val settings = runCatching { JSONObject(value) }.getOrNull() ?: return value
       if (settings.optBoolean("hasProtectedPin") || preferences.contains(PIN_KEY)) {
         val pin = decrypt(preferences.getString(PIN_KEY, "").orEmpty(), PIN_KEY)
@@ -430,8 +402,7 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
         check(preferences.edit().putString(key, encrypt(value, key)).commit()) { "Could not save the sync session." }
         return
       }
-      val previousTheme = if (key == APPEARANCE_KEY || key == LABS_KEY) savedTheme() else null
-      if (key == APPEARANCE_KEY) {
+      if (key == PREFERENCES_KEY) {
         val settings = JSONObject(value)
         val pin = settings.optString("familyPin")
         val editor = preferences.edit()
@@ -450,24 +421,18 @@ class HybridFluxStorage : HybridFluxStorageSpec() {
       } else {
         preferences.edit().putString(key, value).apply()
       }
-      if (previousTheme != null) {
-        val nextTheme = savedTheme()
-        if (nextTheme != previousTheme) syncSystemTheme(nextTheme)
-      }
     }
 
     @Synchronized
     override fun remove(key: String) {
-      if (key == APPEARANCE_KEY) {
+      if (key == PREFERENCES_KEY) {
         check(preferences.edit().remove(key).remove(PIN_KEY).commit())
-        syncSystemTheme("dark")
         return
       }
       if (key in secureKeys) {
         check(preferences.edit().remove(key).commit()) { "Could not remove the sync session." }
       } else {
         preferences.edit().remove(key).apply()
-        if (key == LABS_KEY) syncSystemTheme("dark")
       }
     }
   }

@@ -22,7 +22,6 @@ export type ButtonProps = {
   joined?: boolean
   background?: string
   color?: string
-  progress?: number
   pressScale?: number
 }
 
@@ -60,7 +59,6 @@ export function Button({
   joined = false,
   background,
   color,
-  progress,
   pressScale = joined ? 0.99 : 0.97,
 }: ButtonProps) {
   const colors = useColors()
@@ -95,17 +93,6 @@ export function Button({
       }}
     >
       {icon ? <Icon source={icon} size={compact ? 18 : 19} color={ink} /> : null}
-      {progress !== undefined ? (
-        <View
-          layout={{ width: 40, height: 6, overflow: 'hidden' }}
-          style={{ background: alphaColor(ink, 0.25), cornerRadius: 999 }}
-        >
-          <View
-            layout={{ height: 6, width: `${Math.max(0, Math.min(1, progress)) * 100}%` }}
-            style={{ background: ink, cornerRadius: 999 }}
-          />
-        </View>
-      ) : null}
       <Text
         weight="bold"
         fontSize={desktop ? (large ? 14.5 : 13) : compact ? 14 : 15}

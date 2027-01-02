@@ -2,6 +2,7 @@ import { desktop } from '@/desktop'
 import { Pressable } from '@/components/Pressable'
 import { Text } from '@/components/Text'
 import { Poster } from '@/components/Poster'
+import { ProgressChip } from '@/components/ProgressRing'
 import { useColors } from '@/theme'
 import { usePosterGrid, useViewSize } from '@/responsive'
 import { desktopGap, desktopGutter, metrics, wideCardHeight } from '@/layout-metrics'
@@ -64,8 +65,7 @@ function itemEqual(a?: PosterGridItem, b?: PosterGridItem): boolean {
     a.watched === b.watched &&
     a.resume?.season === b.resume?.season &&
     a.resume?.episode === b.resume?.episode &&
-    a.resume?.episodeName === b.resume?.episodeName &&
-    a.resume?.remaining === b.resume?.remaining
+    a.resume?.episodeName === b.resume?.episodeName
   )
 }
 
@@ -85,11 +85,12 @@ function GridRowView({ data }: { data: GridRowData }) {
     return <Pressable onPress={()=>onPress(title)} onLongPress={onLongPress ? ()=>onLongPress(title):undefined}
       layout={{height:88,flexDirection:'row',marginHorizontal:gutter-12,paddingHorizontal:12,gap:16,alignItems:'center'}}
       style={{cornerRadius:metrics.groupRadius}}>
-      <Poster title={title} width={48} height={72} progress={cell.progress} showBadge={false}/>
+      <Poster title={title} width={48} height={72} showBadge={false}/>
       <View layout={{flex:1,gap:6}}>
         <Text fontSize={16} weight="bold" numberOfLines={1}>{title.name}</Text>
         <Text fontSize={13} color={colors.muted} numberOfLines={1}>{[title.year||'',...title.genres].filter(Boolean).join('  ·  ')}</Text>
       </View>
+      {cell.progress ? <ProgressChip value={cell.progress}/> : null}
       <Text fontSize={13} color={colors.muted}>{title.kind==='series'?'TV Show':'Movie'}</Text>
     </Pressable>
   }

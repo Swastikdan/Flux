@@ -7,8 +7,9 @@ import { usePosterGrid } from '@/responsive'
 import { type Title } from '@/data/catalog'
 import { usePreferredArtwork } from '@/artwork-preferences'
 import { detailArtwork, warmArtwork } from '@/remote-image'
-import { gradient, rgba, timeLabel, useColors } from '@/theme'
+import { gradient, rgba, useColors } from '@/theme'
 import { Icon } from '@/components/Icon'
+import { MarqueeText } from '@/components/MarqueeText'
 import { Poster } from '@/components/Poster'
 import { Pressable } from '@/components/Pressable'
 import { ProgressRing } from '@/components/ProgressRing'
@@ -90,19 +91,27 @@ export function warmTitleArt(title: Title) {
 }
 
 /** The shared title/subtitle block used by every poster card in the app. */
-export function CardText({ title, subtitle }: { title: string; subtitle?: string }) {
+export function CardText({
+  title,
+  subtitle,
+  hovered = false,
+}: {
+  title: string
+  subtitle?: string
+  hovered?: boolean
+}) {
   const colors = useColors()
   return (
     <View layout={{ gap: 1 }}>
-      <Text
+      <MarqueeText
+        hovered={hovered}
         weight="bold"
         fontSize={CARD_TITLE_SIZE}
         lineHeight={CARD_TITLE_LINE_HEIGHT}
-        numberOfLines={1}
         color={colors.ink}
       >
         {title}
-      </Text>
+      </MarqueeText>
       {subtitle ? (
         <Text
           weight="regular"
@@ -167,6 +176,7 @@ export function MediaCard({
           />
         </View>
         <CardText
+          hovered={hovered}
           title={title.name}
           subtitle={
             subtitle ??
@@ -227,7 +237,11 @@ export function GridCard({
             artRef={desktop ? artRef : undefined}
           />
         </View>
-        <CardText title={title.name} subtitle={subtitle ?? (title.year ? String(title.year) : '')} />
+        <CardText
+          hovered={hovered}
+          title={title.name}
+          subtitle={subtitle ?? (title.year ? String(title.year) : '')}
+        />
       </Pressable>
     </View>
   )
@@ -251,13 +265,13 @@ function WideOverlay({
   title,
   subtitle,
   badge,
-  remaining,
   progress,
+  hovered,
 }: {
   title: string
   subtitle: string
+  hovered: boolean
   badge?: string
-  remaining?: number
   progress?: number
 }) {
   return (
@@ -270,18 +284,22 @@ function WideOverlay({
         ]),
       }}
     >
-      <View layout={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        {badge ? <WideBadge label={badge} /> : <View />}
-        {remaining ? <WideBadge label={timeLabel(remaining)} /> : null}
+      <View layout={{ flexDirection: 'row' }}>
+        {badge ? <WideBadge label={badge} /> : null}
       </View>
       <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         <View layout={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <Text weight="bold" fontSize={14} lineHeight={18} numberOfLines={1} color="#FFFFFF">
+          <MarqueeText hovered={hovered} weight="bold" fontSize={14} lineHeight={18} color="#FFFFFF">
             {title}
-          </Text>
-          <Text fontSize={11.5} lineHeight={15} numberOfLines={1} color="rgba(255,255,255,0.64)">
+          </MarqueeText>
+          <MarqueeText
+            hovered={hovered}
+            fontSize={11.5}
+            lineHeight={15}
+            color="rgba(255,255,255,0.64)"
+          >
             {subtitle}
-          </Text>
+          </MarqueeText>
         </View>
         {progress ? <ProgressRing value={progress} /> : null}
       </View>
@@ -300,7 +318,6 @@ export function WideCard({
   episode,
   episodeName,
   badge,
-  remaining,
   online,
   watched,
 }: {
@@ -310,8 +327,6 @@ export function WideCard({
   /** Desktop only: the episode leads and the show goes below it. */
   episodeName?: string
   badge?: string
-  /** Seconds left to watch. */
-  remaining?: number
   progress?: number
   onPress: () => void
   onLongPress?: () => void
@@ -365,8 +380,8 @@ export function WideCard({
               title={episodeName ?? title.name}
               subtitle={episodeName ? title.name : subtitle}
               badge={badge}
-              remaining={remaining}
               progress={progress}
+              hovered={hovered}
             />
           ) : null}
           {desktop ? (

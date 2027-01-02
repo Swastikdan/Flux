@@ -13,7 +13,11 @@ final class AppDelegate: NitroUIAppDelegate {
   override var windowTitle: String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Flux"
   }
-  override var defaultContentSize: CGSize { CGSize(width: 1280, height: 820) }
+  /// Nearly fills a laptop display, and stops growing on a large one.
+  override var defaultContentSize: CGSize {
+    guard let screen = NSScreen.main?.visibleFrame.size else { return CGSize(width: 1440, height: 900) }
+    return CGSize(width: min(screen.width * 0.94, 1680), height: min(screen.height * 0.94, 1050))
+  }
 
   override func mountRoot() {
     super.mountRoot()
@@ -26,7 +30,9 @@ final class AppDelegate: NitroUIAppDelegate {
     window?.titlebarSeparatorStyle = .none
     window?.backgroundColor = .black
     window?.contentMinSize = CGSize(width: 900, height: 600)
-    window?.setFrameAutosaveName("FluxNitroMainWindow")
+    // Keeps the last size. The old name held a small window in the corner.
+    window?.setFrameAutosaveName("FluxMainWindow")
+    centerWindow()
     alignTrafficLights()
     stopBounce()
     // AppKit puts the buttons back whenever it lays the title bar out again.
@@ -55,6 +61,13 @@ final class AppDelegate: NitroUIAppDelegate {
       }
       return event
     }
+  }
+
+  private func centerWindow() {
+    guard let window, let screen = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+    let size = CGSize(width: min(window.frame.width, screen.width), height: min(window.frame.height, screen.height))
+    let origin = CGPoint(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2)
+    window.setFrame(CGRect(origin: origin, size: size), display: true)
   }
 
   /// Centres the window buttons in the app's own 60-point header row.

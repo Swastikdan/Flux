@@ -127,7 +127,7 @@ import {
 } from '@/server/playback-source'
 import { useApp, usePlaybackProgress } from '@/state'
 import { readJson, writeJson } from '@/storage'
-import { ColorContext, gradient, palettes, rgba, timeLabel, useColors } from '@/theme'
+import { gradient, rgba, timeLabel, useColors } from '@/theme'
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 const elevated = '#232325'
@@ -196,6 +196,20 @@ type DrawerCellTypes = {
   empty: { message: string }
 }
 
+function NowPlaying() {
+  const colors = useColors()
+  return (
+    <View
+      layout={{ paddingHorizontal: 6, paddingVertical: 2 }}
+      style={{ background: colors.brand, cornerRadius: 6 }}
+    >
+      <Text weight="bold" fontSize={9} color={colors.onBrand}>
+        NOW PLAYING
+      </Text>
+    </View>
+  )
+}
+
 const drawerRenderers: ListRenderers<DrawerCellTypes> = {
   episode: ({ item }) => {
     const entry = item.data
@@ -237,14 +251,7 @@ const drawerRenderers: ListRenderers<DrawerCellTypes> = {
                 {`S${entry.season} · E${entry.episode}`}
               </Text>
               {entry.active ? (
-                <View
-                  layout={{ paddingHorizontal: 6, paddingVertical: 2 }}
-                  style={{ background: ink, cornerRadius: 6 }}
-                >
-                  <Text weight="bold" fontSize={9} color="#181818">
-                    NOW PLAYING
-                  </Text>
-                </View>
+                <NowPlaying />
               ) : null}
             </View>
             <Text
@@ -313,15 +320,7 @@ function createDrawerSource() {
 
 type PlayerProps = { route: { params: RootStackParamList['Player'] } }
 
-export function PlayerScreen(props: PlayerProps) {
-  return (
-    <ColorContext.Provider value={palettes.dark}>
-      <PlayerContent {...props} />
-    </ColorContext.Provider>
-  )
-}
-
-function PlayerContent({ route }: PlayerProps) {
+export function PlayerScreen({ route }: PlayerProps) {
   const isDirect = Boolean(route.params.direct)
   const [title, setTitle] = useState<Title | undefined>(() => {
     const { id, offline, direct } = route.params
@@ -2357,8 +2356,8 @@ function PlayerContent({ route }: PlayerProps) {
                       icon={subtitlesIcon}
                       size={38}
                       iconSize={19}
-                      background={hasActiveSubtitle ? '#FFFFFF' : overlayButton}
-                      color={hasActiveSubtitle ? '#101012' : '#FFFFFF'}
+                      background={hasActiveSubtitle ? colors.brand : overlayButton}
+                      color={hasActiveSubtitle ? colors.onBrand : '#FFFFFF'}
                       onPress={toggleSubtitles}
                     />
                     {tv ? null : (
@@ -2376,8 +2375,8 @@ function PlayerContent({ route }: PlayerProps) {
                         icon={listVideo}
                         size={38}
                         iconSize={19}
-                        background={drawer === 'episodes' ? '#FFFFFF' : overlayButton}
-                        color={drawer === 'episodes' ? '#101012' : '#FFFFFF'}
+                        background={drawer === 'episodes' ? colors.brand : overlayButton}
+                        color={drawer === 'episodes' ? colors.onBrand : '#FFFFFF'}
                         onPress={() => {
                           touchControls()
                           setPicker(null)
@@ -2401,8 +2400,8 @@ function PlayerContent({ route }: PlayerProps) {
                       icon={moreIcon}
                       size={38}
                       iconSize={19}
-                      background={picker ? '#FFFFFF' : overlayButton}
-                      color={picker ? '#101012' : '#FFFFFF'}
+                      background={picker ? colors.brand : overlayButton}
+                      color={picker ? colors.onBrand : '#FFFFFF'}
                       onPress={() => openMenu('settings')}
                     />
                   </>
@@ -3022,6 +3021,7 @@ function CountdownSkipButton({
     }, 50)
     return () => clearInterval(timer)
   }, [playing, end, positionRef, finish])
+  const colors = useColors()
   const fillFraction = Math.max(0, Math.min(1, 1 - remainingMs / totalMs))
   const seconds = Math.max(1, Math.ceil(remainingMs / 1000))
   return (
@@ -3034,7 +3034,7 @@ function CountdownSkipButton({
         justifyContent: 'center',
         overflow: 'hidden',
       }}
-      style={{ background: '#FCFCFC', cornerRadius: 999 }}
+      style={{ background: colors.brand, cornerRadius: 999 }}
     >
       <View
         layout={{
@@ -3046,21 +3046,22 @@ function CountdownSkipButton({
         }}
         style={{ background: 'rgba(0, 0, 0, 0.14)' }}
       />
-      <Text weight="bold" fontSize={14} color="#181818">{`${baseLabel} · ${seconds}s`}</Text>
+      <Text weight="bold" fontSize={14} color={colors.onBrand}>{`${baseLabel} · ${seconds}s`}</Text>
     </Pressable>
   )
 }
 
 function CircleSkipButton({ kind, onPress }: { kind: SkipMarkerKind; onPress: () => void }) {
+  const colors = useColors()
   const label = { intro: 'Skip intro', recap: 'Skip recap', outro: 'Skip credits' }[kind]
   return (
     <Pressable
       onPress={onPress}
       haptic="light"
       layout={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center' }}
-      style={{ background: '#FCFCFC', cornerRadius: 999 }}
+      style={{ background: colors.brand, cornerRadius: 999 }}
     >
-      <Text weight="bold" fontSize={14} color="#181818">
+      <Text weight="bold" fontSize={14} color={colors.onBrand}>
         {label}
       </Text>
     </Pressable>

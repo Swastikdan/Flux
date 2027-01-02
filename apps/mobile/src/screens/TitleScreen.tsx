@@ -1,4 +1,4 @@
-import { desktop, pageGutter, tv, useDesktopInteraction, useSecondaryClick } from '@/desktop'
+import { desktop, pageGutter, tv, useDesktopInteraction, useGalleryKeys, useSecondaryClick } from '@/desktop'
 import { pressAnchor } from '@/press-anchor'
 import { useDesktopHeader } from '@/desktop-header'
 import { toggleArtwork, usePreferredArtwork } from '@/artwork-preferences'
@@ -98,6 +98,7 @@ import { PullToRefresh } from '@/components/PullToRefresh'
 import { MotionAllowed, ShimmerBlock, ShimmerVisibility } from '@/components/Shimmer'
 import { SkeletonBlock } from '@/components/Skeleton'
 import { ActionRow } from '@/components/ActionRow'
+import { ProgressChip } from '@/components/ProgressRing'
 import { Pressable } from '@/components/Pressable'
 import { SettingsGroup, SettingsRow, SettingsSectionLabel } from '@/components/Settings'
 import {
@@ -108,6 +109,7 @@ import {
   useTabSwipeController,
   type SwipeTabOption,
   type TabSwipeController,
+  tabStripHeight,
 } from '@/components/SwipeTabs'
 import { Text } from '@/components/Text'
 import { TitleContextMenu, type TitleContextTarget } from '@/components/TitleContextMenu'
@@ -180,7 +182,6 @@ import {
   artworkFadeToCanvas,
   gradient,
   minutesLabel,
-  palettes,
   rgba,
   useColors,
 } from '@/theme'
@@ -196,7 +197,7 @@ import {
 
 const desktopRailPadding = { left: desktopGutter, right: desktopGutter }
 /** Season, sort and episode controls share one height. */
-const controlHeight = desktop ? 34 : 44
+const controlHeight = desktop ? tabStripHeight : 44
 
 const fill = { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -381,16 +382,13 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
   const { episode, isWatched, progressValue, availability, onRowPress, onRowLongPress } = data
   const { artRef, playRef } = useHoverArtwork(hovered, hovered && !data.selecting)
   const hidden = useLabEnabled('spoilers') && !isWatched
-  const fraction = isWatched ? 1 : Math.max(0, Math.min(1, progressValue))
   const badge = data.selecting
     ? data.isSelected
       ? 'Selected'
       : 'Select'
     : isWatched
       ? 'Watched'
-      : fraction && episode.runtime
-        ? Math.ceil(episode.runtime * (1 - fraction)) + ' min left'
-        : ''
+      : ''
   const thumbHeight = Math.round((width * 9) / 16)
   return (
     <View ref={thumbRef} layout={{ width }}>
@@ -407,13 +405,8 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
             overflow: 'hidden',
             alignItems: 'center',
             justifyContent: 'center',
-            borderWidth: 1,
           }}
-          style={{
-            cornerRadius: 13,
-            background: colors.surface,
-            borderColor: 'rgba(255,255,255,0.08)',
-          }}
+          style={{ cornerRadius: 13, background: colors.surface }}
         >
           <View
             ref={artRef}
@@ -452,7 +445,7 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
             <View
               layout={{
                 position: 'absolute',
-                bottom: fraction > 0 ? 11 : 9,
+                bottom: 9,
                 right: 9,
                 paddingHorizontal: 8,
                 paddingVertical: 3,
@@ -463,18 +456,17 @@ function DesktopEpisode({ data, width }: { data: TitleCellTypes['episode']; widt
                 {badge}
               </Text>
             </View>
-          ) : null}
-          {fraction > 0 ? (
-            <View
-              layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 }}
-              style={{ background: 'rgba(255,255,255,0.34)' }}
-            >
-              <View
-                layout={{ width: `${fraction * 100}%`, height: 4 }}
-                style={{ background: '#FFFFFF', cornerRadius: 2 }}
-              />
+          ) : progressValue > 0 ? (
+            <View layout={{ position: 'absolute', right: 8, bottom: 8 }}>
+              <ProgressChip value={progressValue} />
             </View>
           ) : null}
+          {/* Drawn over the artwork: a border on the card itself would inset the image. */}
+          <View
+            isUserInteractionEnabled={false}
+            layout={{ ...fill, borderWidth: 1 }}
+            style={{ borderColor: 'rgba(255,255,255,0.08)', cornerRadius: 13 }}
+          />
         </View>
         <Text weight="bold" fontSize={15.5} lineHeight={20} numberOfLines={2}>
           {hidden || !episode.name
@@ -677,14 +669,8 @@ function EpisodeListRow({ data }: { data: TitleCellTypes['episode'] }) {
               </View>
             ) : null}
             {progressValue > 0 || isWatched ? (
-              <View
-                layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 }}
-                style={{ background: 'rgba(0,0,0,0.65)' }}
-              >
-                <View
-                  layout={{ height: 3, width: `${isWatched ? 100 : progressValue * 100}%` }}
-                  style={{ background: '#FFFFFF' }}
-                />
+              <View layout={{ position: 'absolute', right: 6, bottom: 6 }}>
+                <ProgressChip value={isWatched ? 1 : progressValue} />
               </View>
             ) : null}
           </View>
@@ -2228,7 +2214,6 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
             lineHeight={43}
             detailsPending={detailsPending}
             align="start"
-            onLight={!tv && colors === palettes.light}
           />
           <Text weight="medium" fontSize={13.5} color={alphaColor(colors.ink, 0.86)} numberOfLines={1} textAlign="start">
             {[...facts, ...genres].filter(Boolean).join('  ·  ')}
@@ -2786,6 +2771,7 @@ export function TitleScreen({ route }: { route: { params: { id: string } } }) {
                 haptic="light"
                 pressScale={0.98}
                 layout={{
+                  width: desktop ? 360 : undefined,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 12,
@@ -4704,6 +4690,9 @@ function ArtworkViewer({
   // Gallery metadata can arrive after the first thumbnail was opened.
   const paths = available.includes(path) ? available : [path, ...available]
   const index = paths.indexOf(path)
+  const step = (direction: -1 | 1) => setPath(paths[index + direction] ?? path)
+  const root = useRef<ViewRef>(null)
+  useGalleryKeys(root, step, onClose)
   const { gestures, contentRef } = useTabSwipe({ tabs: paths, value: path, onChange: setPath })
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -4716,7 +4705,7 @@ function ArtworkViewer({
   const preview = posterUrl(path, kind === 'Posters' ? 'w342' : 'w780')
   const url = kind === 'Posters' ? posterUrl(path, 'w780') : backdropUrl(path)
   return (
-    <View layout={fill} style={{ background: colors.backdrop }}>
+    <View ref={root} layout={fill} style={{ background: colors.backdrop }}>
       <View layout={fill} gestureRecognizers={viewerGestures}>
         <View ref={contentRef} layout={fill}>
           <FullscreenArtwork
@@ -4759,7 +4748,7 @@ function ArtworkViewer({
           <CircleButton
             icon={chevronLeft}
             disabled={index === 0}
-            onPress={() => setPath(paths[index - 1] ?? path)}
+            onPress={() => step(-1)}
           />
         ) : null}
         <Text
@@ -4771,7 +4760,7 @@ function ArtworkViewer({
           <CircleButton
             icon={chevronRight}
             disabled={index === paths.length - 1}
-            onPress={() => setPath(paths[index + 1] ?? path)}
+            onPress={() => step(1)}
           />
         ) : null}
       </View>
