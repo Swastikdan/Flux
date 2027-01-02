@@ -351,10 +351,47 @@ jobs:
           CIRCLECI_PROJECT_SLUG: ${{ vars.CIRCLECI_PROJECT_SLUG }}
           CIRCLECI_PIPELINE_DEFINITION_ID: ${{ vars.CIRCLECI_PIPELINE_DEFINITION_ID }}
         run: node scripts/ci/circleci-macos.mjs app
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Sign the Mac release manifest
+        env:
+          FLUX_ANDROID_KEYSTORE_BASE64: ${{ secrets.FLUX_ANDROID_KEYSTORE_BASE64 }}
+          FLUX_ANDROID_STORE_PASSWORD: ${{ secrets.FLUX_ANDROID_STORE_PASSWORD }}
+          FLUX_ANDROID_KEY_ALIAS: ${{ secrets.FLUX_ANDROID_KEY_ALIAS }}
+          FLUX_ANDROID_KEY_PASSWORD: ${{ secrets.FLUX_ANDROID_KEY_PASSWORD }}
+          FLUX_ANDROID_CERT_SHA256: ${{ vars.FLUX_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          out=dist/release-mac
+          IFS='|' read -r schema native build version runtime digest < "$out/mac-message"
+          [[ "$schema" == flux-mac-v1 && "$native" =~ ^[1-9][0-9]*$ && "$runtime" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$build" == "$FLUX_BUILD_NUMBER" && "$version" == "$FLUX_RELEASE_VERSION" ]]
+          if [[ "$digest" == - ]]; then
+            [[ "$native" == "$build" && -s "$out/Flux-$version-mac-arm64.dmg" ]]
+          else
+            (( native < build ))
+            [[ "$digest" == "$(sha256sum "$out/Flux-Mac.hbc" | cut -d' ' -f1)" ]]
+          fi
+          [[ "$FLUX_ANDROID_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          grep -Fq "<string>$FLUX_ANDROID_CERT_SHA256</string>" apps/mobile/macos/Info.plist
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          export FLUX_ANDROID_KEYSTORE="$tmp/keystore"
+          printf '%s' "$FLUX_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$FLUX_ANDROID_KEYSTORE"
+          unset FLUX_ANDROID_KEYSTORE_BASE64
+          printf '%s|%s|%s|%s|%s|%s\n' "$schema" "$native" "$build" "$version" "$runtime" "$digest" > "$tmp/message"
+          java apps/mobile/scripts/SignUpdate.java "$tmp/message" "$tmp/signature" "$tmp/cert"
+          { cat "$tmp/message" "$tmp/signature"; echo; cat "$tmp/cert"; } > "$out/mac.txt"
       - uses: actions/upload-artifact@v7
         with:
           name: mac-app
-          path: dist/release-mac/*.dmg
+          path: |
+            dist/release-mac/*.dmg
+            dist/release-mac/Flux-Mac.hbc
+            dist/release-mac/mac.txt
           retention-days: 1
           if-no-files-found: error
 
@@ -471,7 +508,14 @@ jobs:
             require_asset "Flux-tv-${FLUX_RELEASE_VERSION}.apk"
             require_asset tv-update.json
           fi
-          if [ "$BUILD_MACOS" = true ]; then require_asset "Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"; fi
+          if [ "$BUILD_MACOS" = true ]; then
+            require_asset mac.txt
+            if [[ -f Flux-Mac.hbc ]]; then
+              require_asset Flux-Mac.hbc
+            else
+              require_asset "Flux-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"
+            fi
+          fi
           if [ "$BUILD_SERVER" = true ]; then
             require_asset "Flux-Server-${FLUX_RELEASE_VERSION}-mac-arm64.dmg"
             require_asset flux-server-windows-x64.zip
@@ -512,25 +556,34 @@ jobs:
           cp "release/$apk" release/Flux-tv.apk
           gh release upload tv-latest release/tv-update.json release/Flux-tv.apk --clobber
           rm release/Flux-tv.apk
-      - name: Keep the last Mac download when the player is unchanged
-        if: needs.plan.outputs.macos != 'true'
+      - name: Keep the last Mac installer on releases without a new DMG
+        if: needs.plan.outputs.macos != 'true' || hashFiles('release/Flux-Mac.hbc') != ''
         run: bash scripts/carry-mac-download.sh carried release-notes.md
       - name: Create the release
         run: |
           set -euo pipefail
           shopt -s nullglob
           cd release
-          files=(*.zip *.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt)
+          files=(*.zip *.dmg *.apk *.tar.gz Flux-Android*.js phone*.txt Flux-Mac*.hbc mac*.txt)
           [ ${#files[@]} -gt 0 ]
           sha256sum "${files[@]}" > SHA256SUMS
           cd ..
-          assets=(release/*.zip release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/SHA256SUMS)
+          assets=(release/*.zip release/*.dmg release/*.apk release/*.tar.gz release/Flux-Android*.js release/phone*.txt release/Flux-Mac*.hbc release/mac*.txt release/SHA256SUMS)
           if compgen -G 'carried/*.dmg' >/dev/null; then
             (cd carried && sha256sum -- *.dmg) >> release/SHA256SUMS
             assets+=(carried/*.dmg)
           fi
           bash scripts/publish-release.sh release-notes.md "${assets[@]}"
 
+      - name: Record the published Mac runtime for the next release
+        if: needs.plan.outputs.macos == 'true'
+        run: |
+          if gh release view mac-latest >/dev/null 2>&1; then
+            gh release upload mac-latest release/mac.txt --clobber
+          else
+            gh release create mac-latest release/mac.txt --target "$RELEASE_SHA" --latest=false \
+              --title "Flux Mac update channel" --notes "Signed Mac update metadata."
+          fi
       - name: Point phones at the published signed release
         if: needs.plan.outputs.mobile == 'true'
         run: |

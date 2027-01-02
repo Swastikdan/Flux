@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { buildTargets, testsRustMac } from "@scripts/build-targets";
+import { buildTargets, macPlaybackSource, testsRustMac } from "@scripts/build-targets";
 import { github, releaseRepository, releaseVersion } from "@scripts/release-refs";
 
 type Targets = ReturnType<typeof buildTargets>;
@@ -40,7 +40,7 @@ export function reusableJobs(files: string[], targets: Targets) {
     tv: targets.tv && only("mobile", "macos"),
     linux: targets.server && only("tv", "mobile", "macos"),
     mac: targets.server && only("tv", "mobile", "macos"),
-    mac_app: targets.macos && only("tv", "macos"),
+    mac_app: targets.macos && only("tv", "macos") && !files.some(macPlaybackSource),
   };
 }
 

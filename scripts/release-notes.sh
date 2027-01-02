@@ -51,7 +51,9 @@ if [[ -s "$artifacts/Flux-Android.js" ]]; then
     "$GITHUB_REPOSITORY" "$apk_version" "$native" "$apk_version"
 fi
 section 'macOS player' 'Flux-[0-9]*-mac-arm64.dmg' apps/mobile packages/media-core packages/api-client scripts/package-nitro-macos.ts
-if compgen -G "$artifacts/Flux-[0-9]*-mac-arm64.dmg" >/dev/null; then
+section 'macOS UI update' 'Flux-Mac.hbc' apps/mobile packages/media-core packages/api-client
+if [[ -s "$artifacts/mac.txt" ]]; then
+  IFS='|' read -r _ native _ < "$artifacts/mac.txt"
   # The Mac app reads this line: the notes it shows and the oldest version it still accepts.
   minimum="${FLUX_MIN_MAC_VERSION:-}"
   if [[ -n "$minimum" ]]; then
@@ -61,8 +63,8 @@ if compgen -G "$artifacts/Flux-[0-9]*-mac-arm64.dmg" >/dev/null; then
       exit 1
     }
   fi
-  printf '<!-- flux-mac %s -->\n\n' "$(jq -nc --arg minimum "$minimum" \
-    --rawfile notes "$(dirname "$0")/../apps/mobile/release-notes.txt" '{$minimum, notes: $notes[:768]}')"
+  printf '<!-- flux-mac %s -->\n\n' "$(jq -nc --arg minimum "$minimum" --argjson native "$native" \
+    --rawfile notes "$(dirname "$0")/../apps/mobile/release-notes.txt" '{$minimum, $native, notes: $notes[:768]}')"
 fi
 section 'Server and web player' 'flux-server-*.tar.gz' apps/server apps/server-macos apps/web packages/api-client scripts/package-server-macos.ts scripts/package-backend.sh scripts/build-server.ts
 section 'macOS server menu bar app' 'Flux-Server-*.dmg' apps/server-macos scripts/package-server-macos.ts

@@ -401,11 +401,17 @@ final class HybridFluxLibrary: HybridFluxLibrarySpec {
   }
 
   func installedVersion() throws -> String {
-    (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
+    #if os(macOS)
+    if let update = MacBundles.shared?.running { return update.version }
+    #endif
+    return (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
   }
 
   func installedBuild() throws -> Double {
-    Double(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+    #if os(macOS)
+    if let update = MacBundles.shared?.running { return Double(update.build) }
+    #endif
+    return Double(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
   }
 
   func installUpdate(url: String, sha256: String, atQuit: Bool) throws -> any Promise<String> {

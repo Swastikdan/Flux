@@ -20,6 +20,7 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
   private var percent = -1.0
   private var finish: ((Result<URL, Error>) -> Void)?
   private var image: URL?
+  private var downloadLimit = Int64.max
   private var ready: (sha256: String, next: URL, target: URL)?
   private var swapping = false
   private var observer: NSObjectProtocol?
@@ -38,17 +39,29 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
 
   /// Blocks until the new app is staged. Call it off the main thread.
   func install(url: String, sha256: String, atQuit: Bool, over target: URL = Bundle.main.bundleURL) throws {
-    guard url.hasPrefix(Self.releases), url.hasSuffix(".dmg"), let source = URL(string: url),
+    guard url.hasPrefix(Self.releases), let source = URL(string: url),
       sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
     else { throw Failure("This update has no valid download.") }
+    guard progress < 0 else { throw Failure("The update is already downloading.") }
+    set(0)
+    defer { set(-1) }
+    if url.hasSuffix("/mac.txt"), let store = MacBundles.shared {
+      try stageUI(source, sha256: sha256, store: store)
+      if !atQuit {
+        let restart = Process()
+        restart.executableURL = URL(fileURLWithPath: "/bin/sh")
+        restart.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2""#,
+                             "flux", String(ProcessInfo.processInfo.processIdentifier), target.path]
+        try restart.run()
+      }
+      return
+    }
+    guard url.hasSuffix(".dmg") else { throw Failure("This update has no valid download.") }
     let files = FileManager.default
     guard target.pathExtension == "app", !target.path.hasPrefix("/Volumes/"),
       !target.path.contains("/AppTranslocation/"),
       files.isWritableFile(atPath: target.deletingLastPathComponent().path)
     else { throw Failure("Move Flux to the Applications folder, then update again.") }
-    guard progress < 0 else { throw Failure("The update is already downloading.") }
-    set(0)
-    defer { set(-1) }
     let current = held()
     if current?.sha256 != sha256 || !files.fileExists(atPath: current?.next.path ?? "") {
       let next = try stage(source, sha256: sha256, replacing: target)
@@ -126,7 +139,25 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
     return next
   }
 
-  private func download(_ source: URL, to destination: URL) throws {
+  private func stageUI(_ source: URL, sha256: String, store: MacBundles) throws {
+    let files = FileManager.default
+    let work = files.temporaryDirectory.appendingPathComponent("flux-ui-\(UUID().uuidString)")
+    try files.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    defer { try? files.removeItem(at: work) }
+    let manifest = work.appending(path: "mac.txt")
+    try download(source, to: manifest, limit: 16_384)
+    let data = try Data(contentsOf: manifest)
+    let update = try store.verify(data)
+    guard MacBundles.hash(data) == sha256, source.absoluteString == update.base + "mac.txt",
+      let url = URL(string: update.base + "Flux-Mac.hbc")
+    else { throw Failure("The UI update did not match the release.") }
+    let bundle = work.appending(path: "main.hbc")
+    try download(url, to: bundle, limit: 16 * 1024 * 1024)
+    try store.stage(data, bundle: Data(contentsOf: bundle))
+  }
+
+  private func download(_ source: URL, to destination: URL, limit: Int64 = .max) throws {
+    downloadLimit = limit
     let done = DispatchSemaphore(value: 0)
     var outcome: Result<URL, Error> = .failure(Failure("The download stopped."))
     image = destination
@@ -170,7 +201,8 @@ final class MacUpdate: NSObject, URLSessionDownloadDelegate {
 
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData written: Int64,
                   totalBytesWritten total: Int64, totalBytesExpectedToWrite expected: Int64) {
-    if expected > 0 { set(Double(total) * 100 / Double(expected)) }
+    if total > downloadLimit || expected > downloadLimit { downloadTask.cancel(); return }
+    if expected > 0 && downloadLimit != 16_384 { set(Double(total) * 100 / Double(expected)) }
   }
 
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

@@ -56,11 +56,20 @@ test("Mac packaging changes release only the Mac app", () => {
     ".github/workflows/mac-app.yml",
     "scripts/package-nitro-macos.ts",
     "scripts/mac-dmg.ts",
+    "scripts/mac-update.ts",
+    "scripts/ci/macos-release.sh",
+    "apps/macos/native/flux_mpv.mm",
+    "apps/macos/include/mpv/client.h",
     "scripts/bundle-libmpv.ts",
   ])
     expect(selected([file])).toEqual(["macos"]);
   expect(selected(["build/icon.png"])).toEqual(["macos"]);
 });
+test("changing shared playback code invalidates the Mac installer on retries", () => {
+  const files = ["apps/macos/native/mpv_api.mm"];
+  expect(reusableJobs(files, buildTargets(files)).mac_app).toBe(false);
+});
+
 test("the Rust macOS app is tested but no longer released", () => {
   expect(selected(["apps/macos/src/app.rs", "scripts/package-player-macos.ts"])).toEqual([]);
   expect(testsRustMac(["apps/macos/src/app.rs"])).toBe(true);

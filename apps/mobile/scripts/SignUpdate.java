@@ -37,5 +37,6 @@ class SignUpdate {
     signature.update(message);
     if (!signature.verify(signed)) throw new SignatureException();
     Files.writeString(Path.of(args[1]), Base64.getEncoder().encodeToString(signed));
+    if (args.length == 3) Files.writeString(Path.of(args[2]), Base64.getEncoder().encodeToString(cert.getEncoded()));
   }
 }

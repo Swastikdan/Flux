@@ -9,6 +9,11 @@
  * The previous Rust macOS app in `apps/macos` is no longer released; `testsRustMac`
  * picks the changes that still run its tests.
  */
+export function macPlaybackSource(file: string) {
+  // FluxVideo compiles the mpv bridge and headers from the former Rust player.
+  return /^apps\/macos\/(native|include)\//.test(file);
+}
+
 export function buildTargets(files: string[], target = "", fullBuild = false) {
   const flags = { macos: false, server: false, mobile: false, tv: false };
   const all = () => {
@@ -35,11 +40,12 @@ export function buildTargets(files: string[], target = "", fullBuild = false) {
       )
         flags.server = true;
       if (
-        /^(\.github\/workflows\/mac-app\.yml|scripts\/(package-nitro-macos|mac-dmg|bundle-libmpv)\.)/.test(
+        /^(\.github\/workflows\/mac-app\.yml|scripts\/(package-nitro-macos|mac-dmg|mac-update|bundle-libmpv|ci\/macos-release)\.)/.test(
           file,
         )
       )
         flags.macos = true;
+      if (macPlaybackSource(file)) flags.macos = true;
       if (file.startsWith("apps/tv/")) flags.tv = true;
       if (file.startsWith("packages/api-client/")) flags.macos = flags.mobile = true;
       // The page code and modules are shared. Each platform's own project only releases that platform.

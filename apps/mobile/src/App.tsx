@@ -100,7 +100,7 @@ class StartupBoundary extends Component<PropsWithChildren, { failed: boolean }> 
 function Root() {
   useEffect(() => {
     // Confirm only after the navigation tree survives startup.
-    if (Platform.OS !== 'android') return
+    if (Platform.OS !== 'android' && !desktop) return
     const timer = setTimeout(() => FluxStorage.confirmUiUpdate(), 5000)
     return () => clearTimeout(timer)
   }, [])

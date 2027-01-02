@@ -5,11 +5,11 @@ export type UiUpdate = {
   apkVersion?: string
   apkBuild?: number
   apkHash?: string
-  /** The Mac disk image, found through GitHub instead of the Android service. */
+  /** Mac disk image or signed UI manifest from GitHub Releases. */
   download?: { url: string; digest: string }
   notes?: string
   required?: boolean
-  /** Downloaded and checked on the Mac. It replaces the app the next time Flux closes. */
+  /** Downloaded and verified for the next launch on the Mac. */
   staged?: boolean
   version?: string
   pending?: number
@@ -19,6 +19,7 @@ export type UiUpdate = {
 
 export function updateStatus(ui: UiUpdate, showAvailable = true) {
   if (ui.checking) return 'Checking for updates…'
+  if (ui.staged && ui.download?.url.endsWith('/mac.txt')) return `Update ${ui.apkVersion} applies on next launch`
   if (ui.staged) return `Update ${ui.apkVersion} installs when you quit Flux`
   if (showAvailable && ui.apkVersion) return `Update ${ui.apkVersion} available`
   if (showAvailable && ui.ready && ui.version) return `Update ${ui.version} available`
@@ -58,12 +59,13 @@ function newerVersion(a: string, b: string) {
 }
 
 /** What `scripts/release-notes.sh` leaves in a release for the Mac app. */
-function macPolicy(body?: string | null): { minimum?: string; notes?: string } {
+function macPolicy(body?: string | null): { minimum?: string; notes?: string; native?: number } {
   try {
-    const { minimum, notes } = JSON.parse(/<!-- flux-mac (\{.*\}) -->/.exec(body ?? '')?.[1] ?? '{}')
+    const { minimum, notes, native } = JSON.parse(/<!-- flux-mac (\{.*\}) -->/.exec(body ?? '')?.[1] ?? '{}')
     return {
       minimum: typeof minimum === 'string' && /^\d+\.\d+\.\d+$/.test(minimum) ? minimum : undefined,
       notes: typeof notes === 'string' ? notes : undefined,
+      native: Number.isSafeInteger(native) && native > 0 ? native : undefined,
     }
   } catch {
     return {}
@@ -71,15 +73,22 @@ function macPolicy(body?: string | null): { minimum?: string; notes?: string } {
 }
 
 /** The newest Mac build in a page of releases, or undefined when it lists none. */
-export function newestMacRelease(releases: GithubRelease[]) {
+export function newestMacRelease(releases: GithubRelease[], native = 0, highest = native) {
   let newest: { version: string; url: string; digest: string; minimum?: string; notes?: string } | undefined
   for (const release of releases) {
-    const version = /^v(\d+\.\d+\.\d+)-build\.\d+$/.exec(release.tag_name)?.[1]
+    const tag = /^v(\d+\.\d+\.\d+)-build\.(\d+)$/.exec(release.tag_name)
+    const version = tag?.[1]
     if (!version || release.draft) continue
-    const asset = release.assets.find((entry) => entry.name === `Flux-${version}-mac-arm64.dmg`)
+    const policy = macPolicy(release.body)
+    // Skip incompatible or previously failed trials, but keep looking for the
+    // native DMG a client on an older runtime needs first.
+    const compatible = policy.native === native && Number(tag?.[2]) > highest &&
+      release.assets.some((entry) => entry.name === 'Flux-Mac.hbc')
+    const name = compatible ? 'mac.txt' : `Flux-${version}-mac-arm64.dmg`
+    const asset = release.assets.find((entry) => entry.name === name)
     const digest = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? '')?.[1]
     if (!asset || !digest || (newest && !newerVersion(version, newest.version))) continue
-    newest = { version, url: asset.browser_download_url, digest, ...macPolicy(release.body) }
+    newest = { version, url: asset.browser_download_url, digest, ...policy }
   }
   return newest
 }

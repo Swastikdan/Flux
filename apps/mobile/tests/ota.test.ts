@@ -93,3 +93,29 @@ test('the Mac is offered only a newer, verifiable Mac build', async () => {
   expect(policy('<!-- flux-mac {"minimum":"","notes":"New"} -->').required).toBe(false)
   expect(policy('<!-- flux-mac {broken} -->')).toMatchObject({ required: false, apkVersion: '0.0.10' })
 })
+
+test('Mac UI updates require the matching DMG and skip previously attempted builds', async () => {
+  const { macUpdate, newestMacRelease } = await import('@/update-status')
+  const asset = (name: string) => ({
+    name, digest: `sha256:${'c'.repeat(64)}`, browser_download_url: `https://example.org/${name}`,
+  })
+  const dmg = {
+    tag_name: 'v1.2.0-build.30', draft: false,
+    assets: [asset('Flux-1.2.0-mac-arm64.dmg'), asset('mac.txt')],
+  }
+  const ui = {
+    tag_name: 'v1.2.2-build.32', draft: false,
+    body: '<!-- flux-mac {"native":30,"minimum":"1.2.1","notes":"New controls"} -->',
+    assets: [asset('mac.txt'), asset('Flux-Mac.hbc'), ...dmg.assets],
+  }
+  const releases = [ui, dmg]
+  const update = macUpdate(newestMacRelease(releases, 30, 31), '1.2.0')
+  expect(update).toMatchObject({ apkVersion: '1.2.2', required: true, notes: 'New controls' })
+  expect(update.download?.url).toEndWith('/mac.txt')
+  expect(updateStatus({ ...update, staged: true })).toBe('Update 1.2.2 applies on next launch')
+  expect(newestMacRelease(releases, 29)?.url).toEndWith('/Flux-1.2.0-mac-arm64.dmg')
+  expect(newestMacRelease(releases, 30, 32)?.version).toBe('1.2.0')
+  expect(newestMacRelease([{ ...ui, assets: [asset('mac.txt')] }], 30)).toBeUndefined()
+  expect(newestMacRelease([{ ...ui, body: '' }], 30)).toBeUndefined()
+  expect(newestMacRelease([ui])).toBeUndefined()
+})

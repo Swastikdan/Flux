@@ -21,7 +21,7 @@ Android tries available device decoders for local files, including MKV. A paired
 
 | Kind | Android phone | Mac |
 | --- | --- | --- |
-| Automatic | UI updates download by themselves and apply on the next start | With **Auto update** on, the new app downloads in the background and replaces Flux when it quits |
+| Automatic | UI updates download by themselves and apply on the next start | With **Auto update** on, UI updates apply at next launch and native updates replace Flux when it quits |
 | Optional | A new APK shows in **Settings → About**, installed with **Install** | With **Auto update** off, Flux offers the update once at launch, with notes. **Later** skips that version |
 | Required | A dialog blocks the app below `FLUX_MIN_ANDROID_BUILD` | A dialog blocks the app below `FLUX_MIN_MAC_VERSION` |
 
@@ -31,6 +31,23 @@ versions must stop working. They take effect with the next release of that app.
 The Mac app finds updates through GitHub Releases and checks the SHA-256 digest
 and code signature before replacing itself. `scripts/release-notes.sh` writes the
 notes and minimum version it reads into the release. Development builds are never updated.
+
+### Mac UI updates
+
+The first Mac release ships a DMG. Later releases compare the native sources,
+Nitro framework and asset catalog against the signed baseline in
+`mac-latest/mac.txt`. Matching builds publish `Flux-Mac.hbc` and `mac.txt` on the
+versioned GitHub release. The previous DMG remains available for fresh installs.
+A changed native input or missing baseline produces a new DMG. Change a tracked
+Mac native input to force a full build.
+
+The existing release keystore signs the Mac manifest in GitHub Actions. Its
+certificate fingerprint must match `FluxUpdateSigner` in `macos/Info.plist`.
+The app verifies the signature, native build and bytecode digest before staging
+and again at launch. It keeps the signed app intact and runs the update from
+Application Support. If React fails to confirm startup, the next launch uses
+the previous confirmed UI or the bundled one. Publish fixes with a higher build
+number and keep persisted data readable by the previous UI.
 
 ### Android phone updates
 
