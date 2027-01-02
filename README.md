@@ -4,6 +4,10 @@ Flux plays movies and TV shows from folders on your Mac or Android phone. To wat
 
 [Download Flux](https://flux.swastik.workers.dev/#downloads) · [Release notes and checksums](https://github.com/Swastikdan/Flux/releases) · [Try the sample library](docs/BUILD_CHALLENGE.md)
 
+[![Flux playing the same movie on a Mac, an Android phone, a TV and in a browser](docs/launch-video.webp)](https://flux.swastik.workers.dev/#video)
+
+[Watch the launch video](https://flux.swastik.workers.dev/#video) (36 seconds, with music). Film scenes are from [Blender Studio](https://studio.blender.org/films/), licensed [CC BY](https://creativecommons.org/licenses/by/4.0/).
+
 ## Play your first video
 
 | Device | What to install | First step |

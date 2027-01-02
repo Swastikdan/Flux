@@ -265,6 +265,23 @@ body {
   color: var(--color-ink-2);
 }
 
+/* Launch video */
+
+.launch {
+  padding-top: var(--section-gap);
+}
+
+.landing .launch h2 {
+  max-width: none;
+}
+
+.launch video {
+  width: 100%;
+  height: auto;
+  margin-top: var(--space-2xl);
+  border-radius: var(--radius-shot);
+}
+
 /* Folders */
 
 .folders {

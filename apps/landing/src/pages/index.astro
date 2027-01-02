@@ -91,6 +91,20 @@ const screens = [
       </div>
     </section>
 
+    <section class="container launch" id="video" aria-labelledby="video-title">
+      <h2 id="video-title">See Flux in 36 seconds.</h2>
+      <video
+        src="/flux-launch.mp4"
+        poster="/flux-launch.webp"
+        width="1920"
+        height="1080"
+        controls
+        playsinline
+        preload="none"
+        aria-label="Flux launch video with music and no narration. Movie files become a library, then play on a Mac, an Android phone, a TV and in a browser."
+      ></video>
+    </section>
+
     <section class="container folders" aria-labelledby="folders-title">
       <div class="split-head">
         <h2 id="folders-title">Turn folders into a library.</h2>
@@ -265,7 +279,9 @@ Client sign in → http://localhost:8765/connect</code></pre>
   <p class="credits" slot="credits" data-credits>
     Films by <a href="https://studio.blender.org/films/">Blender Studio</a>, licensed{" "}
     <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. The opening scene is from
-    Spring (2019), shortened and without sound. Posters and ratings in the screenshots come from{" "}
+    Spring (2019), shortened and without sound. The launch video uses shortened scenes from Sintel
+    (2010), Spring and Tears of Steel (2012), with player controls recreated for the video. Posters
+    and ratings in the screenshots and launch video come from{" "}
     <a href="https://www.themoviedb.org/">TMDB</a>. Flux uses the TMDB API but is not endorsed or
     certified by TMDB.
   </p>
